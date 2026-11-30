@@ -415,22 +415,48 @@ exports.updateSubject = async (req, res) => {
   }
 };
 
+/**
+ * Delete a subject from one class. A subject already in exams / with marks needs
+ * ?force=1 (the admin confirmed it in the UI by typing the name): its marks and its place in
+ * every exam go too, so it disappears from results and report cards. The removed marks are
+ * kept in the audit log, and saved results (analyser) of those exams are refreshed.
+ */
 exports.deleteSubject = async (req, res) => {
   const id = Number(req.params.id);
+  const force = req.query.force === '1';
   try {
-    const [examCount, markCount] = await Promise.all([
-      prisma.examSubjectConfig.count({ where: { subjectId: id } }),
-      prisma.mark.count({ where: { subjectId: id } }),
+    const subject = await prisma.subject.findUnique({ where: { id }, include: { class: { select: { name: true } } } });
+    if (!subject) return res.status(404).json({ error: 'Subject not found.' });
+    const [configs, marks] = await Promise.all([
+      prisma.examSubjectConfig.findMany({ where: { subjectId: id }, select: { examId: true } }),
+      prisma.mark.findMany({ where: { subjectId: id }, select: { id: true, examId: true, studentId: true, marksObtained: true, isAbsent: true, componentMarks: true } }),
     ]);
-    if (examCount || markCount) {
-      return res.status(409).json({ error: 'This subject is already used in exams or marks, so it can’t be deleted.' });
+    if ((configs.length || marks.length) && !force) {
+      return res.status(409).json({ error: 'This subject is already used in exams or marks, so it can’t be deleted.', exams: configs.length, marks: marks.length });
     }
-    // Teacher assignments go with the subject (the UI warns about this).
+    // Teacher assignments, its exam set-up and marks go with the subject.
     await prisma.$transaction([
+      prisma.mark.deleteMany({ where: { subjectId: id } }),
+      prisma.examSubjectConfig.deleteMany({ where: { subjectId: id } }),
       prisma.teacherSubjectAssignment.deleteMany({ where: { subjectId: id } }),
       prisma.subject.delete({ where: { id } }),
     ]);
-    res.json({ message: 'Subject deleted.' });
+    if (configs.length || marks.length) {
+      await prisma.auditLog.create({
+        data: {
+          tableName: 'subjects', recordId: String(id), action: 'DELETE', changedById: req.user.userId,
+          oldValue: { name: subject.name, class: subject.class.name, classId: subject.classId, exams: [...new Set(configs.map((c) => c.examId))], marks },
+          newValue: Prisma.DbNull,
+        },
+      }).catch((e) => console.error('[subjects] audit', e.message));
+      // Saved results of this class in those exams no longer have the subject
+      const { snapshotClass } = require('../lib/snapshots');
+      for (const examId of new Set(configs.map((c) => c.examId))) {
+        const saved = await prisma.resultSnapshot.count({ where: { examId, classId: subject.classId } });
+        if (saved) await snapshotClass(prisma, examId, subject.classId).catch((e) => console.error('[subjects] snapshot', e.message));
+      }
+    }
+    res.json({ message: 'Subject deleted.', removedMarks: marks.length, removedFromExams: new Set(configs.map((c) => c.examId)).size });
   } catch (err) {
     if (err?.code === 'P2025') return res.status(404).json({ error: 'Subject not found.' });
     res.status(500).json({ error: err.message });

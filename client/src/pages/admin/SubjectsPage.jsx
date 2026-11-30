@@ -61,6 +61,8 @@ export default function SubjectsPage() {
   const [form, setForm]         = useState(EMPTY_FORM);
   const [formError, setFormError] = useState('');
   const [saving, setSaving]     = useState(false);
+  const [delIds, setDelIds]     = useState([]);   // subject rows (classes) ticked for deleting
+  const [typed, setTyped]       = useState('');   // the name typed to confirm removing marks
 
   const load = useCallback(async () => {
     setError('');
@@ -92,7 +94,7 @@ export default function SubjectsPage() {
     setForm({ name: g.name, components: g.components, classIds: g.classes.map(c => c.id) });
     setFormError(''); setModal('edit');
   };
-  const openDelete = (g) => { setGroup(g); setFormError(''); setModal('delete'); };
+  const openDelete = (g) => { setGroup(g); setFormError(''); setDelIds(g.rows.map(r => r.id)); setTyped(''); setModal('delete'); };
 
   // Classes being unticked that already have exams or marks for this subject can't lose it.
   const blockedRemovals = modal === 'edit' && group
@@ -136,10 +138,14 @@ export default function SubjectsPage() {
   const handleDelete = async () => {
     setSaving(true); setFormError('');
     try {
-      for (const r of group.rows) {
-        await apiCall(`/api/admin/subjects/${r.id}`, { method: 'DELETE' });
+      const rows = group.rows.filter(r => delIds.includes(r.id));
+      let marks = 0;
+      for (const r of rows) {
+        const res = await apiCall(`/api/admin/subjects/${r.id}${isUsed(r) ? '?force=1' : ''}`, { method: 'DELETE' });
+        marks += res.removedMarks || 0;
       }
-      showNotice(`✅ "${group.name}" deleted from all classes.`);
+      const where = rows.length === group.rows.length ? 'all classes' : rows.map(r => r.class.name).join(', ');
+      showNotice(`✅ "${group.name}" deleted from ${where}.${marks ? ` ${marks} mark${marks === 1 ? '' : 's'} removed; it no longer shows in results or report cards.` : ''}`);
       close(); load();
     } catch (err) {
       setFormError(err.message);
@@ -149,7 +155,11 @@ export default function SubjectsPage() {
 
   if (loading) return <div className="admin-page"><div className="empty-state"><div className="spinner spinner-dark" /></div></div>;
 
-  const groupUsed = group ? group.rows.some(isUsed) : false;
+  const delRows = group ? group.rows.filter(r => delIds.includes(r.id)) : [];
+  const delMarks = delRows.reduce((n, r) => n + (r._count?.marks ?? 0), 0);
+  const delExams = delRows.reduce((n, r) => n + (r._count?.examConfigs ?? 0), 0);
+  const needsName = delRows.some(isUsed);
+  const nameOk = !needsName || typed.trim().toLowerCase() === (group?.name || '').trim().toLowerCase();
 
   // Give a subject in one class to a teacher (or take it away) right from this page
   const assign = async (row, teacherId) => {
@@ -287,7 +297,7 @@ export default function SubjectsPage() {
 
               {blockedRemovals.length > 0 && (
                 <div className="alert alert-error" style={{ marginBottom: 12 }}>
-                  ⚠ Can’t remove {form.name || 'this subject'} from {blockedRemovals.join(', ')} — it already has exams or marks there. Tick {blockedRemovals.length === 1 ? 'it' : 'them'} again to save.
+                  ⚠ {form.name || 'This subject'} already has exams or marks in {blockedRemovals.join(', ')}. Tick {blockedRemovals.length === 1 ? 'it' : 'them'} again to save, and use 🗑 <strong>Delete</strong> on the subject to remove it (and its marks) from those classes.
                 </div>
               )}
               {modal === 'edit' && group.mixedParts && (
@@ -320,27 +330,33 @@ export default function SubjectsPage() {
               <button className="modal-close" onClick={close}>✕</button>
             </div>
             {formError && <div className="alert alert-error" style={{ marginBottom: 12 }}>⚠ {formError}</div>}
-            <div className="confirm-body">
-              <p className="confirm-icon">⚠️</p>
-              {groupUsed ? (
-                <p className="confirm-msg">
-                  <strong>{group.name}</strong> already has exams or marks, so it can’t be deleted.
-                  To take it out of some classes, use <strong>Edit</strong> and untick them.
-                </p>
-              ) : (
-                <p className="confirm-msg">
-                  Delete <strong>{group.name}</strong> from all {group.classes.length} classes?
-                  Its teacher assignments will be removed too.
-                </p>
-              )}
+            <p className="confirm-msg" style={{ marginTop: 0 }}>Delete <strong>{group.name}</strong> from these classes:</p>
+            <div style={{ display: 'grid', gap: 6, maxHeight: '40vh', overflowY: 'auto', marginBottom: 12 }}>
+              {[...group.rows].sort((a, b) => byClassName(a.class, b.class)).map(r => (
+                <label key={r.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 10px', border: '1px solid #e2e8f0', borderRadius: 8, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={delIds.includes(r.id)}
+                    onChange={e => setDelIds(ids => e.target.checked ? [...ids, r.id] : ids.filter(x => x !== r.id))} />
+                  <strong style={{ flex: 1 }}>{r.class.name}</strong>
+                  <small style={{ color: isUsed(r) ? '#b91c1c' : '#64748b' }}>
+                    {isUsed(r) ? `${r._count?.marks ?? 0} marks · ${r._count?.examConfigs ?? 0} exam${(r._count?.examConfigs ?? 0) === 1 ? '' : 's'}` : 'no marks'}
+                  </small>
+                </label>
+              ))}
             </div>
+            {needsName ? (
+              <div className="alert alert-error" style={{ display: 'block', marginBottom: 12 }}>
+                <p style={{ margin: '0 0 6px' }}>⚠ This also <strong>removes {delMarks} mark{delMarks === 1 ? '' : 's'}</strong> of {group.name} from {delExams} exam{delExams === 1 ? '' : 's'}. It disappears from results and report cards, and the totals and ranks are worked out again without it. This can’t be undone.</p>
+                <label className="form-label" style={{ marginBottom: 4 }}>Type <strong>{group.name}</strong> to confirm</label>
+                <input className="form-input" value={typed} onChange={e => setTyped(e.target.value)} placeholder={group.name} autoFocus />
+              </div>
+            ) : (
+              <p className="form-hint">Its teacher assignments in those classes are removed too.</p>
+            )}
             <div className="modal-footer">
-              <button className="btn btn-ghost" onClick={close}>{groupUsed ? 'Close' : 'Cancel'}</button>
-              {!groupUsed && (
-                <button className="btn btn-danger" disabled={saving} onClick={handleDelete}>
-                  {saving ? <span className="spinner" /> : 'Delete'}
-                </button>
-              )}
+              <button className="btn btn-ghost" onClick={close}>Cancel</button>
+              <button className="btn btn-danger" disabled={saving || !delRows.length || !nameOk} onClick={handleDelete}>
+                {saving ? <span className="spinner" /> : `Delete from ${delRows.length} class${delRows.length === 1 ? '' : 'es'}`}
+              </button>
             </div>
           </div>
         </div>

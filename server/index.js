@@ -84,6 +84,8 @@ const startupPrisma = require('./lib/prisma'); // the shared client (never disco
 loadGradeScale(startupPrisma)
   // Results of exams finalized before the Performance Analyser existed
   .then(() => backfillSnapshots(startupPrisma))
+  // Saved results that still list a subject deleted after finalizing get taken again
+  .then(() => require('./lib/snapshots').refreshStaleSnapshots(startupPrisma))
   // Running exams missing subjects that were added to a class later get them now
   .then(() => require('./lib/examSubjects').addMissingExamSubjects(startupPrisma))
   .catch((e) => console.error('[startup]', e.message))

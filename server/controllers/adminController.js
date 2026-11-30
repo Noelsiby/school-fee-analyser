@@ -16,7 +16,7 @@ const fs               = require('fs');
 const path             = require('path');
 const ExcelJS          = require('exceljs');
 const { gradeFor }     = require('../lib/grades');
-const { snapshotExam } = require('../lib/snapshots');
+const { snapshotExam, refreshStaleSnapshots } = require('../lib/snapshots');
 const { notifyFamilies } = require('../lib/push');
 const { importStudentsCSV } = require('../lib/studentImport');
 const { renumberPlan } = require('../lib/rollOrder');
@@ -386,6 +386,7 @@ exports.updateSubjectGroup = async (req, res) => {
       prisma.subject.deleteMany({ where: { id: { in: remove.map((s) => s.id) } } }),
     ]);
     if (addTo.length) await addMissingExamSubjects(prisma, { classIds: addTo }).catch((e) => console.error(e));
+    if (remove.length) await refreshStaleSnapshots(prisma, { classIds: remove.map((s) => s.classId) }).catch((e) => console.error(e));
 
     res.json({ message: `${name} saved — in ${classIds.length} class${classIds.length === 1 ? '' : 'es'}.` });
   } catch (err) {
@@ -449,13 +450,9 @@ exports.deleteSubject = async (req, res) => {
           newValue: Prisma.DbNull,
         },
       }).catch((e) => console.error('[subjects] audit', e.message));
-      // Saved results of this class in those exams no longer have the subject
-      const { snapshotClass } = require('../lib/snapshots');
-      for (const examId of new Set(configs.map((c) => c.examId))) {
-        const saved = await prisma.resultSnapshot.count({ where: { examId, classId: subject.classId } });
-        if (saved) await snapshotClass(prisma, examId, subject.classId).catch((e) => console.error('[subjects] snapshot', e.message));
-      }
     }
+    // Saved results (Student App, analyser, reports) of this class no longer list the subject
+    await refreshStaleSnapshots(prisma, { classIds: [subject.classId] }).catch((e) => console.error('[subjects] snapshot', e.message));
     res.json({ message: 'Subject deleted.', removedMarks: marks.length, removedFromExams: new Set(configs.map((c) => c.examId)).size });
   } catch (err) {
     if (err?.code === 'P2025') return res.status(404).json({ error: 'Subject not found.' });

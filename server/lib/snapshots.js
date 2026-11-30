@@ -89,7 +89,38 @@ async function snapshotClass(prisma, examId, classId) {
       update: data,
     });
   }
+  // Students of this class who no longer have any mark in the exam (e.g. their only subject was
+  // deleted) lose their old copy. Students who moved to another class keep theirs.
+  const inClass = (await prisma.student.findMany({ where: { classId }, select: { id: true } })).map((s) => s.id);
+  const keep = new Set(rows.map((r) => r.studentId));
+  const gone = inClass.filter((id) => !keep.has(id));
+  if (gone.length) await prisma.resultSnapshot.deleteMany({ where: { examId, classId, studentId: { in: gone } } });
   return rows.length;
+}
+
+/**
+ * Saved copies that still list a subject the exam no longer has for that class (the subject
+ * was deleted or taken out of the class after the class was finalized): take them again
+ * from the live marks. Runs at start-up (repairs older data) and after a subject is removed.
+ * Exams that were deleted keep their copies as they are.
+ */
+async function refreshStaleSnapshots(prisma, scope = {}) {
+  const where = scope.classIds?.length ? { classId: { in: scope.classIds.map(Number) } } : {};
+  const groups = await prisma.resultSnapshot.groupBy({ by: ['examId', 'classId'], where });
+  let fixed = 0;
+  for (const { examId, classId } of groups) {
+    const exam = await prisma.exam.findUnique({ where: { id: examId }, select: { id: true } });
+    if (!exam) continue;
+    const configs = await prisma.examSubjectConfig.findMany({ where: { examId, subject: { classId } }, include: { subject: { select: { name: true } } } });
+    const now = new Set(configs.map((c) => c.subject.name));
+    const copies = await prisma.resultSnapshot.findMany({ where: { examId, classId }, select: { subjects: true } });
+    const stale = copies.some((c) => (Array.isArray(c.subjects) ? c.subjects : []).some((s) => !now.has(s.name)));
+    if (!stale) continue;
+    await snapshotClass(prisma, examId, classId);
+    fixed += 1;
+  }
+  if (fixed) console.log(`[snapshots] refreshed saved results of ${fixed} exam class(es) that still listed a removed subject`);
+  return fixed;
 }
 
 /**
@@ -144,4 +175,4 @@ async function backfillSnapshots(prisma) {
   return saved;
 }
 
-module.exports = { ranks, buildRows, classRows, snapshotClass, snapshotExam, backfillSnapshots, classesOfExam };
+module.exports = { ranks, buildRows, classRows, snapshotClass, snapshotExam, backfillSnapshots, classesOfExam, refreshStaleSnapshots };

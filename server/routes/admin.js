@@ -73,6 +73,10 @@ router.delete('/exams/:id',                  ctrl.deleteExam);
 // Get final compiled results for an exam
 router.get('/exams/:id/results', ctrl.getExamResults);
 
+// Admin corrects one student's marks (any time, even after the class teacher finalized)
+router.get('/exams/:id/students/:studentId/marks', ctrl.getStudentMarks);
+router.put('/exams/:id/students/:studentId/marks', ctrl.updateStudentMarks);
+
 // Unlock a finalized exam
 router.put('/exams/:id/unlock', ctrl.unlockExam);
 

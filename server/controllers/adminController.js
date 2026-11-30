@@ -9,6 +9,7 @@ const { addMissingExamSubjects } = require('../lib/examSubjects');
 const { Prisma } = require('@prisma/client');
 const {
   MAIN, ComponentError, partKeys, normalizeComponents, parseComponentMaxMarks, reconcileMarkOps,
+  parseComponentMarks, sameComponentMarks,
 } = require('../lib/components');
 const bcrypt           = require('bcryptjs');
 const fs               = require('fs');
@@ -1285,6 +1286,125 @@ exports.getExamResults = async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+};
+
+// ── Admin corrects a student's marks ─────────────────────────
+// Works whatever the status (submitted, approved, finalized): the admin's change is final,
+// is kept in the audit log, refreshes the saved results, and the class teacher is told.
+
+/** The exam, the student, and the exam's subjects for the student's class. */
+async function studentInExam(examId, studentId) {
+  const exam = await prisma.exam.findUnique({
+    where: { id: examId },
+    include: { enrollments: true, subjectConfigs: { include: { subject: true } } },
+  });
+  if (!exam) return { error: [404, 'Exam not found.'] };
+  const student = await prisma.student.findUnique({ where: { id: studentId }, include: { class: true } });
+  if (!student) return { error: [404, 'Student not found.'] };
+  const enrollment = exam.enrollments.find((e) => e.classId === student.classId);
+  const inExam = exam.examType === 'INTERNAL_EXAM' ? !!enrollment : exam.classId === student.classId;
+  if (!inExam) return { error: [400, `${student.name}'s class is not in this exam.`] };
+  const configs = exam.subjectConfigs.filter((c) => c.subject.classId === student.classId);
+  const finalized = exam.examType === 'INTERNAL_EXAM' ? enrollment.status === 'Finalized' : exam.status === 'Closed';
+  return { exam, student, configs, finalized };
+}
+
+exports.getStudentMarks = async (req, res) => {
+  try {
+    const r = await studentInExam(Number(req.params.id), Number(req.params.studentId));
+    if (r.error) return res.status(r.error[0]).json({ error: r.error[1] });
+    const marks = await prisma.mark.findMany({ where: { examId: r.exam.id, studentId: r.student.id } });
+    res.json({
+      exam: { id: r.exam.id, name: r.exam.name },
+      student: { id: r.student.id, name: r.student.name, rollNumber: r.student.rollNumber, className: r.student.class.name },
+      finalized: r.finalized,
+      subjects: r.configs.map((c) => {
+        const m = marks.find((x) => x.subjectId === c.subjectId);
+        return {
+          id: c.subjectId, name: c.subject.name, maxMarks: c.maxMarks, componentMaxMarks: c.componentMaxMarks || null,
+          mark: m ? { marksObtained: m.marksObtained, isAbsent: m.isAbsent, componentMarks: m.componentMarks, status: m.status } : null,
+        };
+      }),
+    });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+};
+
+/** Body: { marks: [{ subjectId, marksObtained | 'AB', absent?, componentMarks? }] } */
+exports.updateStudentMarks = async (req, res) => {
+  const adminId = req.user.userId;
+  try {
+    const r = await studentInExam(Number(req.params.id), Number(req.params.studentId));
+    if (r.error) return res.status(r.error[0]).json({ error: r.error[1] });
+    const { exam, student, configs, finalized } = r;
+    const items = Array.isArray(req.body?.marks) ? req.body.marks : [];
+    if (!items.length) return res.status(400).json({ error: 'Nothing to save.' });
+
+    // Validate everything first, exactly like the teachers' mark entry
+    const rows = [];
+    for (const item of items) {
+      const cfg = configs.find((c) => c.subjectId === Number(item.subjectId));
+      if (!cfg) return res.status(400).json({ error: 'That subject is not in this exam for this class.' });
+      const label = cfg.subject.name;
+      if (item.absent === true || String(item.marksObtained ?? '').trim().toUpperCase() === 'AB') {
+        rows.push({ cfg, val: null, parts: null, absent: true });
+      } else if (cfg.componentMaxMarks) {
+        try {
+          const { componentMarks, marksObtained } = parseComponentMarks(item.componentMarks, cfg.componentMaxMarks);
+          rows.push({ cfg, val: marksObtained, parts: componentMarks, absent: false });
+        } catch (e) { return res.status(400).json({ error: `${label}: ${e.message}` }); }
+      } else {
+        let val = null;
+        if (item.marksObtained !== null && item.marksObtained !== undefined && String(item.marksObtained).trim() !== '') {
+          val = Number(item.marksObtained);
+          if (isNaN(val) || val < 0 || val > cfg.maxMarks) return res.status(400).json({ error: `${label}: marks must be between 0 and ${cfg.maxMarks}.` });
+        }
+        rows.push({ cfg, val, parts: null, absent: false });
+      }
+    }
+
+    const existing = await prisma.mark.findMany({ where: { examId: exam.id, studentId: student.id } });
+    const ops = [];
+    const audits = [];
+    const changed = [];
+    for (const { cfg, val, parts, absent } of rows) {
+      const old = existing.find((m) => m.subjectId === cfg.subjectId);
+      const same = old && old.marksObtained === val && old.isAbsent === absent && (!parts || sameComponentMarks(old.componentMarks, parts));
+      if (same || (!old && val === null && !absent && !parts)) continue;
+      const partsData = absent ? Prisma.DbNull : (parts ?? undefined);
+      if (old) {
+        ops.push(prisma.mark.update({ where: { id: old.id }, data: { marksObtained: val, isAbsent: absent, componentMarks: partsData, lastEditedById: adminId } }));
+        audits.push({
+          tableName: 'marks', recordId: String(old.id), action: 'UPDATE', changedById: adminId,
+          oldValue: { marksObtained: old.marksObtained, isAbsent: old.isAbsent, componentMarks: old.componentMarks, status: old.status },
+          newValue: { marksObtained: val, isAbsent: absent, componentMarks: parts, status: old.status, by: 'Admin' },
+        });
+      } else {
+        ops.push(prisma.mark.create({
+          data: {
+            examId: exam.id, subjectId: cfg.subjectId, studentId: student.id, marksObtained: val, isAbsent: absent,
+            componentMarks: absent ? undefined : (parts ?? undefined), enteredById: adminId, lastEditedById: adminId,
+            status: finalized ? 'Approved' : 'SubmittedToClassTeacher',
+          },
+        }));
+      }
+      changed.push(`${cfg.subject.name} ${absent ? 'AB' : val ?? '–'}${old ? ` (was ${old.isAbsent ? 'AB' : old.marksObtained ?? '–'})` : ''}`);
+    }
+    if (!ops.length) return res.json({ message: 'No changes.', changed: [] });
+    await prisma.$transaction(ops);
+    if (audits.length) await prisma.auditLog.createMany({ data: audits });
+
+    // Saved results (Performance Analyser) were taken at finalizing: refresh this class
+    const saved = await prisma.resultSnapshot.count({ where: { examId: exam.id, classId: student.classId } });
+    if (saved) await require('../lib/snapshots').snapshotClass(prisma, exam.id, student.classId);
+
+    // Tell the class teacher
+    if (student.class.classTeacherId && student.class.classTeacherId !== adminId) {
+      await prisma.notification.create({
+        data: { userId: student.class.classTeacherId, type: 'Info', message: `Admin changed ${student.name}'s marks in "${exam.name}": ${changed.join(', ')}.` },
+      }).catch(() => {});
+    }
+    res.json({ message: 'Marks saved.', changed });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 };
 
 exports.unlockExam = async (req, res) => {

@@ -5,6 +5,7 @@ import { partsSummary } from '../../utils/subjectParts';
 import { gradeTone, passMarkOf, useGradeScale } from '../../utils/grades';
 import './admin.css';
 import schoolLogo from '../../assets/school-logo.png';
+import EditStudentMarks from './EditStudentMarks';
 
 export default function ExamResultsPage() {
   const passMark = passMarkOf(useGradeScale());
@@ -19,6 +20,8 @@ export default function ExamResultsPage() {
   const [unlockModal, setUnlockModal] = useState(false);
   const [actioning, setActioning] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [editing, setEditing] = useState(null);   // student id whose marks the admin corrects
+  const [savedNote, setSavedNote] = useState('');
 
   // Export modal state
   const [showExportModal, setShowExportModal] = useState(false);
@@ -111,7 +114,7 @@ export default function ExamResultsPage() {
         @media print {
           /* Hide all UI chrome */
           .sidebar, .navbar, nav, .detail-breadcrumb, .page-header,
-          .export-buttons, .alert-warning, .unlock-btn, .modal-overlay {
+          .export-buttons, .alert-warning, .unlock-btn, .modal-overlay, .no-print {
             display: none !important;
           }
 
@@ -331,6 +334,7 @@ export default function ExamResultsPage() {
                   <th style={{ textAlign: 'center', background: '#f0f9ff' }}>Total</th>
                   <th style={{ textAlign: 'center', background: '#f0f9ff' }}>Percentage</th>
                   <th style={{ textAlign: 'center', background: '#f0f9ff' }}>Grade</th>
+                  <th className="no-print" style={{ textAlign: 'center' }}>Edit</th>
                 </tr>
               </thead>
               <tbody>
@@ -363,11 +367,14 @@ export default function ExamResultsPage() {
                         {row.grade || '—'}
                       </span>
                     </td>
+                    <td className="no-print" style={{ textAlign: 'center' }}>
+                      <button className="btn btn-ghost btn-xs" onClick={() => setEditing(row.student.id)} title={`Correct ${row.student.name}'s marks`} aria-label={`Edit ${row.student.name}'s marks`}>✏️</button>
+                    </td>
                   </tr>
                 ))}
                 {cls.results.length === 0 && (
                   <tr>
-                    <td colSpan={cls.subjects.length + 5} style={{ textAlign: 'center', color: '#64748b', padding: 20 }}>
+                    <td colSpan={cls.subjects.length + 6} style={{ textAlign: 'center', color: '#64748b', padding: 20 }}>
                       No students found for this class.
                     </td>
                   </tr>
@@ -379,6 +386,14 @@ export default function ExamResultsPage() {
           )}
         </div>
       ))}
+
+      {savedNote && (
+        <div className="alert alert-success no-print" style={{ position: 'fixed', bottom: 20, right: 20, zIndex: 50, maxWidth: 420 }} onClick={() => setSavedNote('')}>✓ {savedNote}</div>
+      )}
+      {editing && (
+        <EditStudentMarks examId={id} studentId={editing} onClose={() => setEditing(null)}
+          onSaved={(changed) => { setEditing(null); setSavedNote(changed.length ? `Saved: ${changed.join(', ')}` : 'No changes.'); setTimeout(() => setSavedNote(''), 6000); loadData(); }} />
+      )}
 
       {/* Export Modal */}
       {showExportModal && (

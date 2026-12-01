@@ -2,6 +2,7 @@ const { Prisma } = require('@prisma/client');
 const prisma = require('../lib/prisma'); // shared, small pool
 const { gradeFor } = require('../lib/grades');
 const { snapshotClass } = require('../lib/snapshots');
+const { classFinalized } = require('../lib/examLock');
 const { partKeys, parseComponentMarks, sameComponentMarks, maxMarksUpdate, reconcileMarkOps } = require('../lib/components');
 
 // Fetch exams for classes the teacher manages
@@ -405,7 +406,7 @@ exports.editMark = async (req, res) => {
       return res.status(403).json({ error: 'Unauthorized to edit this mark.' });
     }
 
-    if (existingMark.exam.isLocked) {
+    if (await classFinalized(prisma, existingMark.examId, existingMark.subject.classId)) {
       return res.status(400).json({ error: 'Exam is locked.' });
     }
 
@@ -493,6 +494,9 @@ exports.approveMarks = async (req, res) => {
     if (!subject || subject.class.classTeacherId !== teacherId) {
       return res.status(403).json({ error: 'Unauthorized' });
     }
+    if (await classFinalized(prisma, examId, subject.classId)) {
+      return res.status(400).json({ error: 'This class is finalized. Ask the admin to send it back for review first.' });
+    }
 
     await prisma.mark.updateMany({
       where: {
@@ -529,6 +533,9 @@ exports.rejectMarks = async (req, res) => {
 
     if (!subject || subject.class.classTeacherId !== teacherId) {
       return res.status(403).json({ error: 'Unauthorized' });
+    }
+    if (await classFinalized(prisma, examId, subject.classId)) {
+      return res.status(400).json({ error: 'This class is finalized. Ask the admin to send it back for review first.' });
     }
 
     await prisma.mark.updateMany({

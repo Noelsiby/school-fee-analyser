@@ -1445,6 +1445,11 @@ exports.unlockExam = async (req, res) => {
         isLocked: false
       }
     });
+    // School-wide exam: every class opens again too
+    await prisma.examClassEnrollment.updateMany({
+      where: { examId: id, status: 'Finalized' },
+      data: { status: 'InProgress', isLocked: false }
+    });
 
     // Also change all Approved marks to SubmittedToClassTeacher so they can be reviewed again
     await prisma.mark.updateMany({
@@ -1452,18 +1457,84 @@ exports.unlockExam = async (req, res) => {
       data: { status: 'SubmittedToClassTeacher' }
     });
 
-    // Notify Class Teacher
-    if (exam.class.classTeacherId) {
-      await prisma.notification.create({
-        data: {
-          userId: exam.class.classTeacherId,
+    // Notify the class teacher(s): one class, or every class of a school-wide exam
+    const classes = exam.class
+      ? [exam.class]
+      : (await prisma.examClassEnrollment.findMany({ where: { examId: id }, include: { class: true } })).map((e) => e.class);
+    const teacherIds = [...new Set(classes.map((c) => c.classTeacherId).filter(Boolean))];
+    if (teacherIds.length) {
+      await prisma.notification.createMany({
+        data: teacherIds.map((userId) => ({
+          userId,
           message: `Admin has UNLOCKED the exam "${exam.name}". You can now revoke approvals and request changes again.`,
           type: 'Warning'
-        }
+        }))
       });
     }
 
     res.json({ message: 'Exam unlocked successfully.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+/**
+ * Send one class's marks back for review (the marks are wrong). Only that class opens again:
+ * its approved marks go back to the class teacher, who can correct them or return a subject
+ * to its teacher, then finalize again. Other classes of the exam stay finalized.
+ * Body: { reason }
+ */
+exports.sendBackClass = async (req, res) => {
+  const examId = Number(req.params.id);
+  const classId = Number(req.params.classId);
+  const reason = String(req.body?.reason || '').trim();
+  if (!reason) return res.status(400).json({ error: 'Please write what is wrong, so the class teacher knows what to check.' });
+  try {
+    const exam = await prisma.exam.findUnique({ where: { id: examId }, include: { enrollments: true } });
+    if (!exam) return res.status(404).json({ error: 'Exam not found.' });
+    const cls = await prisma.class.findUnique({ where: { id: classId } });
+    if (!cls) return res.status(404).json({ error: 'Class not found.' });
+    const enrollment = exam.enrollments.find((e) => e.classId === classId);
+    const internal = exam.examType === 'INTERNAL_EXAM';
+    if (internal ? !enrollment : exam.classId !== classId) return res.status(400).json({ error: `${cls.name} is not in this exam.` });
+    const finalized = internal ? enrollment.status === 'Finalized' || exam.status === 'Closed' : exam.status === 'Closed';
+    if (!finalized) return res.status(400).json({ error: `${cls.name} is not finalized yet; the class teacher can still change its marks.` });
+
+    const ops = [
+      prisma.mark.updateMany({
+        where: { examId, status: 'Approved', subject: { classId } },
+        data: { status: 'SubmittedToClassTeacher' },
+      }),
+      // The exam takes changes again; for a school-wide exam the other classes stay finalized
+      prisma.exam.update({ where: { id: examId }, data: { status: 'Open', isLocked: false } }),
+    ];
+    if (internal) {
+      // Classes finalized before (all of them, when the exam was closed) stay finalized
+      if (exam.status === 'Closed') {
+        ops.push(prisma.examClassEnrollment.updateMany({ where: { examId, classId: { not: classId } }, data: { status: 'Finalized', isLocked: true } }));
+      }
+      ops.push(prisma.examClassEnrollment.update({ where: { examId_classId: { examId, classId } }, data: { status: 'InProgress', isLocked: false } }));
+    }
+    const [reopened] = await prisma.$transaction(ops);
+
+    await prisma.auditLog.create({
+      data: {
+        tableName: 'exams', recordId: String(examId), action: 'UPDATE', changedById: req.user.userId,
+        oldValue: { class: cls.name, classId, finalized: true },
+        newValue: { class: cls.name, classId, sentBackForReview: true, reason, marksReopened: reopened.count },
+      },
+    }).catch((e) => console.error('[send back] audit', e.message));
+
+    if (cls.classTeacherId) {
+      await prisma.notification.create({
+        data: {
+          userId: cls.classTeacherId,
+          message: `Admin sent ${cls.name}'s marks in "${exam.name}" back for review. Reason: ${reason}. Check the marks (or return a subject to its teacher) and finalize again.`,
+          type: 'Warning',
+        },
+      });
+    }
+    res.json({ message: `${cls.name} sent back to the class teacher for review.`, marksReopened: reopened.count, hasClassTeacher: !!cls.classTeacherId });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

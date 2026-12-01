@@ -3,6 +3,7 @@ const prisma = require('../lib/prisma'); // shared, small pool
 const {
   partKeys, parseComponentMarks, sameComponentMarks, maxMarksUpdate, reconcileMarkOps,
 } = require('../lib/components');
+const { classFinalized } = require('../lib/examLock');
 
 // Fetch Open exams where the teacher has subject assignments
 exports.getExams = async (req, res) => {
@@ -139,6 +140,10 @@ exports.saveMarks = async (req, res) => {
     if (!exam) return res.status(404).json({ error: 'Exam not found' });
     if (exam.isLocked) return res.status(403).json({ error: 'Exam is locked. Marks cannot be edited.' });
     if (exam.status !== 'Open') return res.status(403).json({ error: 'Exam is not open for editing.' });
+    const subj = await prisma.subject.findUnique({ where: { id: Number(subjectId) }, select: { classId: true } });
+    if (subj && await classFinalized(prisma, examId, subj.classId)) {
+      return res.status(403).json({ error: 'This class’s marks are finalized. Marks cannot be edited.' });
+    }
 
     const maxMarks = exam.subjectConfigs[0]?.maxMarks || 100;
     const componentMaxMarks = exam.subjectConfigs[0]?.componentMaxMarks || null;

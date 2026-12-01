@@ -22,6 +22,9 @@ export default function ExamResultsPage() {
   const [publishing, setPublishing] = useState(false);
   const [editing, setEditing] = useState(null);   // student id whose marks the admin corrects
   const [savedNote, setSavedNote] = useState('');
+  const [sendBack, setSendBack] = useState(null);  // { classId, className } being sent back for review
+  const [sendReason, setSendReason] = useState('');
+  const [sendErr, setSendErr] = useState('');
 
   // Export modal state
   const [showExportModal, setShowExportModal] = useState(false);
@@ -53,6 +56,32 @@ export default function ExamResultsPage() {
       setActioning(false);
     }
   };
+
+  const handleSendBack = async () => {
+    if (!sendReason.trim()) { setSendErr('Write what is wrong, so the class teacher knows what to check.'); return; }
+    setActioning(true); setSendErr('');
+    try {
+      const r = await apiCall(`/api/admin/exams/${id}/classes/${sendBack.classId}/send-back`, { method: 'PUT', body: { reason: sendReason.trim() } });
+      setSavedNote(r.hasClassTeacher
+        ? `${sendBack.className} sent back to the class teacher for review.`
+        : `${sendBack.className} opened for review. This class has no class teacher, so nobody was notified.`);
+      setTimeout(() => setSavedNote(''), 8000);
+      setSendBack(null); setSendReason('');
+      await loadData();
+    } catch (e) {
+      setSendErr(e.message);
+    } finally {
+      setActioning(false);
+    }
+  };
+
+  const sendBackButton = (cls) => (
+    <button className="btn btn-ghost btn-sm no-print" style={{ color: '#b45309', borderColor: '#fcd34d' }}
+      title="Marks are wrong: open this class again for the class teacher to review"
+      onClick={() => { setSendBack({ classId: cls.classId, className: cls.className }); setSendReason(''); setSendErr(''); }}>
+      ↩️ Send back for review
+    </button>
+  );
 
   const handleExport = async (format) => {
     try {
@@ -288,12 +317,18 @@ export default function ExamResultsPage() {
               </div>
               <div>
                 {cls.status === 'Finalized' ? (
-                  <span style={{ fontSize: '0.9rem', color: '#16a34a', fontWeight: 'bold' }}>✅ Finalized</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                    {sendBackButton(cls)}
+                    <span style={{ fontSize: '0.9rem', color: '#16a34a', fontWeight: 'bold' }}>✅ Finalized</span>
+                  </span>
                 ) : (
                   <span style={{ fontSize: '0.9rem', color: '#d97706', fontWeight: 'bold' }}>⏳ {cls.status}</span>
                 )}
               </div>
             </h2>
+          )}
+          {exam.examType !== 'INTERNAL_EXAM' && cls.status === 'Finalized' && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>{sendBackButton(cls)}</div>
           )}
           
           {cls.status !== 'Finalized' ? (
@@ -451,6 +486,33 @@ export default function ExamResultsPage() {
       )}
 
       {/* Unlock Modal */}
+      {sendBack && (
+        <div className="modal-overlay" onClick={() => !actioning && setSendBack(null)}>
+          <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 480 }}>
+            <div className="modal-header">
+              <h2 className="modal-title">↩️ Send {sendBack.className} back for review?</h2>
+              <button className="modal-close" onClick={() => setSendBack(null)}>✕</button>
+            </div>
+            <p style={{ margin: '4px 0 12px', color: '#475569', fontSize: '0.92rem', lineHeight: 1.5 }}>
+              Only <strong>{sendBack.className}</strong> opens again in <strong>{exam.name}</strong>. Its class teacher gets a
+              notice, can correct the marks or return a subject to its teacher, and then finalizes again.
+              Other classes stay finalized. Results already shown to parents stay until it is finalized again.
+            </p>
+            <label className="form-label" htmlFor="sendback-reason">What is wrong?</label>
+            <textarea id="sendback-reason" className="form-input" rows={3} autoFocus
+              placeholder="e.g. Maths marks of roll 12 and 15 look wrong"
+              value={sendReason} onChange={e => setSendReason(e.target.value)} />
+            {sendErr && <div className="alert alert-error" style={{ marginTop: 10 }}>{sendErr}</div>}
+            <div className="modal-footer" style={{ marginTop: 18 }}>
+              <button className="btn btn-ghost" onClick={() => setSendBack(null)} disabled={actioning}>Cancel</button>
+              <button className="btn btn-primary" onClick={handleSendBack} disabled={actioning}>
+                {actioning ? <span className="spinner" /> : '↩️ Send back'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {unlockModal && (
         <div className="modal-overlay" onClick={() => setUnlockModal(false)}>
           <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 450 }}>

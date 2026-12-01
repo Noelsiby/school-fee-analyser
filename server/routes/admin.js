@@ -79,6 +79,8 @@ router.put('/exams/:id/students/:studentId/marks', ctrl.updateStudentMarks);
 
 // Unlock a finalized exam
 router.put('/exams/:id/unlock', ctrl.unlockExam);
+// Send one class's marks back to its class teacher for review
+router.put('/exams/:id/classes/:classId/send-back', ctrl.sendBackClass);
 
 // Export exam results as CSV
 router.get('/exams/:id/export', ctrl.exportExamResults);

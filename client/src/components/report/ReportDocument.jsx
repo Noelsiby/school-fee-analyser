@@ -106,6 +106,34 @@ const BASE = {
   progressLabel: { fontFamily: 'Helvetica-Bold', color: INK, fontSize: 7.5, letterSpacing: 0.6 },
 };
 
+// Classes with many subjects (e.g. Class 8 and 9): the same card, a little tighter, so it still
+// fits on one page. Only spacing shrinks (row height, gaps, signature space); the fonts stay.
+// Classes with up to ROOMY subjects keep the normal layout.
+const ROOMY = 6;
+const TIGHT = {
+  header: { paddingBottom: 4 },
+  logo: { width: 76, height: 85 },
+  goldRule: { marginBottom: 5 },
+  titleRow: { marginBottom: 6 },
+  bio: { padding: 6, paddingBottom: 3, marginBottom: 6 },
+  photoBox: { width: 68, height: 82 },
+  photo: { width: 66, height: 80 },
+  field: { marginBottom: 2 },
+  fieldWide: { marginBottom: 2 },
+  table: { marginBottom: 7 },
+  th: { paddingVertical: 3.5 },
+  td: { paddingVertical: 3 },
+  totalText: { paddingVertical: 4 },
+  summary: { marginBottom: 6 },
+  card: { paddingVertical: 4 },
+  twoCol: { marginBottom: 4 },
+  remarkLine: { height: 17 },
+  signatures: { marginTop: 22 },
+  footer: { marginTop: 8 },
+};
+// Even more subjects: the rows get a little shorter still.
+const TIGHTER = { ...TIGHT, td: { paddingVertical: 2 }, th: { paddingVertical: 3 }, signatures: { marginTop: 16 } };
+
 // Style values that are not sizes, so they must not be scaled.
 const UNSCALED = new Set(['flex', 'opacity']);
 const scaleStyle = (style, k) =>
@@ -113,20 +141,24 @@ const scaleStyle = (style, k) =>
 
 const stylesCache = {};
 /** Styles for a paper size: the A4 design scaled so it fits the page. */
-function stylesFor(paper) {
-  if (!stylesCache[paper]) {
+function stylesFor(paper, subjectCount = 0) {
+  const fit = subjectCount > ROOMY + 3 ? 'tighter' : subjectCount > ROOMY ? 'tight' : 'normal';
+  const key = `${paper}:${fit}`;
+  if (!stylesCache[key]) {
+    const extra = fit === 'tighter' ? TIGHTER : fit === 'tight' ? TIGHT : {};
+    const base = Object.fromEntries(Object.entries(BASE).map(([name, st]) => [name, { ...st, ...extra[name] }]));
     const [w, h] = (PAPER_SIZES[paper] || PAPER_SIZES.A4).size;
     const k = Math.min(w / A4_W, h / A4_H);
     const wmW = 330 * k, wmH = wmW * (466 / 420); // watermark image is 420×466
-    stylesCache[paper] = {
+    stylesCache[key] = {
       size: [w, h],
       s: StyleSheet.create({
-        ...Object.fromEntries(Object.entries(BASE).map(([name, st]) => [name, scaleStyle(st, k)])),
+        ...Object.fromEntries(Object.entries(base).map(([name, st]) => [name, scaleStyle(st, k)])),
         watermark: { position: 'absolute', width: wmW, height: wmH, left: (w - wmW) / 2, top: (h - wmH) / 2 },
       }),
     };
   }
-  return stylesCache[paper];
+  return stylesCache[key];
 }
 
 const show = (v) => (v === null || v === undefined || v === '' ? null : String(v));
@@ -203,7 +235,7 @@ function Attendance({ s, result }) {
 }
 
 function StudentPage({ report, result, generatedOn, paper }) {
-  const { s, size } = stylesFor(paper);
+  const { s, size } = stylesFor(paper, report.subjects.length);
   const st = result.student;
   return (
     <Page size={size} style={s.page}>

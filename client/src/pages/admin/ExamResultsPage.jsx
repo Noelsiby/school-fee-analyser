@@ -22,7 +22,8 @@ export default function ExamResultsPage() {
   const [publishing, setPublishing] = useState(false);
   const [editing, setEditing] = useState(null);   // student id whose marks the admin corrects
   const [savedNote, setSavedNote] = useState('');
-  const [sendBack, setSendBack] = useState(null);  // { classId, className } being sent back for review
+  const [sendBack, setSendBack] = useState(null);  // { classId, className, subjects } being sent back for review
+  const [sendTo, setSendTo] = useState('');        // '' = class teacher (whole class), else a subject id
   const [sendReason, setSendReason] = useState('');
   const [sendErr, setSendErr] = useState('');
 
@@ -61,10 +62,12 @@ export default function ExamResultsPage() {
     if (!sendReason.trim()) { setSendErr('Write what is wrong, so the class teacher knows what to check.'); return; }
     setActioning(true); setSendErr('');
     try {
-      const r = await apiCall(`/api/admin/exams/${id}/classes/${sendBack.classId}/send-back`, { method: 'PUT', body: { reason: sendReason.trim() } });
-      setSavedNote(r.hasClassTeacher
-        ? `${sendBack.className} sent back to the class teacher for review.`
-        : `${sendBack.className} opened for review. This class has no class teacher, so nobody was notified.`);
+      const r = await apiCall(`/api/admin/exams/${id}/classes/${sendBack.classId}/send-back`, { method: 'PUT', body: { reason: sendReason.trim(), subjectId: sendTo ? Number(sendTo) : undefined } });
+      setSavedNote(sendTo
+        ? (r.subjectTeachers?.length ? r.message : `${r.message} No teacher is assigned to this subject, so the class teacher must correct it.`)
+        : r.hasClassTeacher
+          ? r.message
+          : `${sendBack.className} opened for review. This class has no class teacher, so nobody was notified.`);
       setTimeout(() => setSavedNote(''), 8000);
       setSendBack(null); setSendReason('');
       await loadData();
@@ -78,7 +81,7 @@ export default function ExamResultsPage() {
   const sendBackButton = (cls) => (
     <button className="btn btn-ghost btn-sm no-print" style={{ color: '#b45309', borderColor: '#fcd34d' }}
       title="Marks are wrong: open this class again for the class teacher to review"
-      onClick={() => { setSendBack({ classId: cls.classId, className: cls.className }); setSendReason(''); setSendErr(''); }}>
+      onClick={() => { setSendBack({ classId: cls.classId, className: cls.className, subjects: cls.subjects || [] }); setSendTo(''); setSendReason(''); setSendErr(''); }}>
       ↩️ Send back for review
     </button>
   );
@@ -493,10 +496,21 @@ export default function ExamResultsPage() {
               <h2 className="modal-title">↩️ Send {sendBack.className} back for review?</h2>
               <button className="modal-close" onClick={() => setSendBack(null)}>✕</button>
             </div>
-            <p style={{ margin: '4px 0 12px', color: '#475569', fontSize: '0.92rem', lineHeight: 1.5 }}>
-              Only <strong>{sendBack.className}</strong> opens again in <strong>{exam.name}</strong>. Its class teacher gets a
-              notice, can correct the marks or return a subject to its teacher, and then finalizes again.
-              Other classes stay finalized. Results already shown to parents stay until it is finalized again.
+            <label className="form-label" htmlFor="sendback-to">Send to</label>
+            <select id="sendback-to" className="form-input" value={sendTo} onChange={e => setSendTo(e.target.value)} style={{ marginBottom: 10 }}>
+              <option value="">Class teacher (whole class)</option>
+              {sendBack.subjects.map(sub => <option key={sub.id} value={sub.id}>{sub.name} teacher (only {sub.name})</option>)}
+            </select>
+            <p style={{ margin: '0 0 12px', color: '#475569', fontSize: '0.92rem', lineHeight: 1.5 }}>
+              {sendTo ? (<>
+                Only <strong>{sendBack.subjects.find(x => String(x.id) === sendTo)?.name}</strong> of <strong>{sendBack.className}</strong> opens
+                again. Its teacher gets a notice, corrects the marks and sends them again; the class teacher is told too,
+                approves it and finalizes again. The other subjects stay approved.
+              </>) : (<>
+                Only <strong>{sendBack.className}</strong> opens again in <strong>{exam.name}</strong>. Its class teacher gets a
+                notice, can correct the marks or return a subject to its teacher, and then finalizes again.
+              </>)}
+              {' '}Other classes stay finalized. Results already shown to parents stay until it is finalized again.
             </p>
             <label className="form-label" htmlFor="sendback-reason">What is wrong?</label>
             <textarea id="sendback-reason" className="form-input" rows={3} autoFocus

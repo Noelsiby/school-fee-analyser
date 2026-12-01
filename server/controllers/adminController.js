@@ -1500,11 +1500,27 @@ exports.sendBackClass = async (req, res) => {
     const finalized = internal ? enrollment.status === 'Finalized' || exam.status === 'Closed' : exam.status === 'Closed';
     if (!finalized) return res.status(400).json({ error: `${cls.name} is not finalized yet; the class teacher can still change its marks.` });
 
+    // Optional: straight to one subject's teacher. Only that subject reopens; the rest stays approved.
+    let subject = null;
+    if (req.body?.subjectId) {
+      subject = await prisma.subject.findUnique({
+        where: { id: Number(req.body.subjectId) },
+        include: { teacherAssignments: { include: { teacher: { select: { id: true, name: true } } } } },
+      });
+      const inExam = subject && await prisma.examSubjectConfig.count({ where: { examId, subjectId: subject.id } });
+      if (!subject || subject.classId !== classId || !inExam) return res.status(400).json({ error: `That subject is not part of ${cls.name} in this exam.` });
+    }
+
     const ops = [
-      prisma.mark.updateMany({
-        where: { examId, status: 'Approved', subject: { classId } },
-        data: { status: 'SubmittedToClassTeacher' },
-      }),
+      subject
+        ? prisma.mark.updateMany({
+          where: { examId, subjectId: subject.id, status: { in: ['Approved', 'SubmittedToClassTeacher'] } },
+          data: { status: 'Rejected', rejectionReason: `Admin: ${reason}` },
+        })
+        : prisma.mark.updateMany({
+          where: { examId, status: 'Approved', subject: { classId } },
+          data: { status: 'SubmittedToClassTeacher' },
+        }),
       // The exam takes changes again; for a school-wide exam the other classes stay finalized
       prisma.exam.update({ where: { id: examId }, data: { status: 'Open', isLocked: false } }),
     ];
@@ -1521,20 +1537,35 @@ exports.sendBackClass = async (req, res) => {
       data: {
         tableName: 'exams', recordId: String(examId), action: 'UPDATE', changedById: req.user.userId,
         oldValue: { class: cls.name, classId, finalized: true },
-        newValue: { class: cls.name, classId, sentBackForReview: true, reason, marksReopened: reopened.count },
+        newValue: { class: cls.name, classId, sentBackForReview: true, subject: subject?.name || null, reason, marksReopened: reopened.count },
       },
     }).catch((e) => console.error('[send back] audit', e.message));
 
-    if (cls.classTeacherId) {
-      await prisma.notification.create({
-        data: {
-          userId: cls.classTeacherId,
-          message: `Admin sent ${cls.name}'s marks in "${exam.name}" back for review. Reason: ${reason}. Check the marks (or return a subject to its teacher) and finalize again.`,
-          type: 'Warning',
-        },
-      });
+    const teachers = subject ? subject.teacherAssignments.filter((t) => t.classId === classId).map((t) => t.teacher) : [];
+    const notes = [];
+    if (subject) {
+      for (const t of teachers) {
+        notes.push({ userId: t.id, type: 'Warning', message: `Admin sent back your ${subject.name} marks for ${cls.name} in "${exam.name}". Reason: ${reason}. Correct them and send them again.` });
+      }
+      if (cls.classTeacherId) {
+        notes.push({ userId: cls.classTeacherId, type: 'Warning', message: `Admin sent ${subject.name} of ${cls.name} in "${exam.name}" back to ${teachers.map((t) => t.name).join(', ') || 'its teacher'}. Reason: ${reason}. Approve it and finalize again once it comes back.` });
+      }
+    } else if (cls.classTeacherId) {
+      notes.push({ userId: cls.classTeacherId, type: 'Warning', message: `Admin sent ${cls.name}'s marks in "${exam.name}" back for review. Reason: ${reason}. Check the marks (or return a subject to its teacher) and finalize again.` });
     }
-    res.json({ message: `${cls.name} sent back to the class teacher for review.`, marksReopened: reopened.count, hasClassTeacher: !!cls.classTeacherId });
+    // One notice per person (a class teacher who also teaches the subject gets the teacher's notice)
+    const seen = new Set();
+    const unique = notes.filter((n) => !seen.has(n.userId) && seen.add(n.userId));
+    if (unique.length) await prisma.notification.createMany({ data: unique });
+
+    res.json({
+      message: subject
+        ? `${subject.name} of ${cls.name} sent back to ${teachers.map((t) => t.name).join(', ') || 'its teacher'}.`
+        : `${cls.name} sent back to the class teacher for review.`,
+      marksReopened: reopened.count,
+      hasClassTeacher: !!cls.classTeacherId,
+      subjectTeachers: teachers.map((t) => t.name),
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

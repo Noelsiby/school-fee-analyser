@@ -106,6 +106,35 @@ const BASE = {
   progressLabel: { fontFamily: 'Helvetica-Bold', color: INK, fontSize: 7.5, letterSpacing: 0.6 },
 };
 
+// Classes with many subjects: slightly tighter rows and spacing so the whole card
+// (signatures and footer included) stays on one page. Text sizes barely change.
+const COMPACT = {
+  header: { paddingBottom: 4 },
+  logo: { width: 72, height: 80, marginRight: 4 },
+  logoSpace: { width: 76 },
+  titleRow: { marginBottom: 6 },
+  goldRule: { marginBottom: 5 },
+  bio: { padding: 6, paddingBottom: 3, marginBottom: 6 },
+  photoBox: { width: 66, height: 80 },
+  photo: { width: 64, height: 78 },
+  field: { marginBottom: 2 },
+  fieldWide: { marginBottom: 2 },
+  table: { marginBottom: 7 },
+  tr: { minHeight: 19 },
+  th: { paddingVertical: 4 },
+  td: { paddingVertical: 3.5 },
+  totalRow: { minHeight: 22 },
+  totalText: { paddingVertical: 4 },
+  summary: { marginBottom: 6 },
+  card: { paddingVertical: 4 },
+  twoCol: { marginBottom: 4 },
+  blankRow: { minHeight: 17 },
+  remarkLine: { height: 17 },
+  signatures: { marginTop: 22 },
+  footer: { marginTop: 8 },
+};
+const COMPACT_FROM = 7; // subjects
+
 // Style values that are not sizes, so they must not be scaled.
 const UNSCALED = new Set(['flex', 'opacity']);
 const scaleStyle = (style, k) =>
@@ -113,20 +142,22 @@ const scaleStyle = (style, k) =>
 
 const stylesCache = {};
 /** Styles for a paper size: the A4 design scaled so it fits the page. */
-function stylesFor(paper) {
-  if (!stylesCache[paper]) {
+function stylesFor(paper, compact) {
+  const key = `${paper}${compact ? '-compact' : ''}`;
+  if (!stylesCache[key]) {
     const [w, h] = (PAPER_SIZES[paper] || PAPER_SIZES.A4).size;
     const k = Math.min(w / A4_W, h / A4_H);
     const wmW = 330 * k, wmH = wmW * (466 / 420); // watermark image is 420×466
-    stylesCache[paper] = {
+    stylesCache[key] = {
       size: [w, h],
       s: StyleSheet.create({
-        ...Object.fromEntries(Object.entries(BASE).map(([name, st]) => [name, scaleStyle(st, k)])),
+        ...Object.fromEntries(Object.entries(BASE).map(([name, st]) =>
+          [name, scaleStyle(compact && COMPACT[name] ? { ...st, ...COMPACT[name] } : st, k)])),
         watermark: { position: 'absolute', width: wmW, height: wmH, left: (w - wmW) / 2, top: (h - wmH) / 2 },
       }),
     };
   }
-  return stylesCache[paper];
+  return stylesCache[key];
 }
 
 const show = (v) => (v === null || v === undefined || v === '' ? null : String(v));
@@ -203,7 +234,7 @@ function Attendance({ s, result }) {
 }
 
 function StudentPage({ report, result, generatedOn, paper }) {
-  const { s, size } = stylesFor(paper);
+  const { s, size } = stylesFor(paper, report.subjects.length >= COMPACT_FROM);
   const st = result.student;
   return (
     <Page size={size} style={s.page}>

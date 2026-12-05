@@ -11,7 +11,7 @@ const EMPTY_FORM = { name: '', rollNumber: '', classId: '' };
 // Importing again with the same roll numbers updates those students instead of skipping them.
 const CSV_TEMPLATE = [
   'name,rollNumber,fatherName,section,admissionNo,admissionDate,dateOfBirth,bloodGroup,idMark1,idMark2,address,aadhaarNo,apaarNo,phoneRes,parentPhone',
-  'Amulya Yalamakurthi,001,Ravi Kumar,A,ADM-1023,01-06-2021,15-06-2015,B+,Mole on left hand,,"12-3, Main Road, Kaikalur",1234 5678 9012,,08677-123456,9876543210',
+  'Amulya Yalamakurthi,001,Ravi Kumar,A,ADM-1023,01-06-2021,15-06-2015,B+,Mole on left hand,,"12-3, Main Road, Town",1234 5678 9012,,08677-123456,9876543210',
   'Bindhu Sri Namburi,002,Srinivas,A,ADM-1024,01-06-2021,02-03-2015,O+,,,Gudivada,,,,9876500011',
 ].join('\n');
 

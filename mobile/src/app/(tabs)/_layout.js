@@ -2,10 +2,12 @@
 import { Tabs } from 'expo-router';
 import { Text } from 'react-native';
 import { C } from '../../lib/theme';
+import { useSchool } from '../../lib/school';
 
 const icon = (emoji) => ({ focused }) => <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.55 }}>{emoji}</Text>;
 
 export default function TabsLayout() {
+  const school = useSchool();
   return (
     <Tabs
       screenOptions={{
@@ -16,7 +18,7 @@ export default function TabsLayout() {
         headerTitleStyle: { fontWeight: '700' },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home', headerTitle: 'Matha School', tabBarIcon: icon('🏠') }} />
+      <Tabs.Screen name="index" options={{ title: 'Home', headerTitle: school.shortName, tabBarIcon: icon('🏠') }} />
       <Tabs.Screen name="results" options={{ title: 'Results', tabBarIcon: icon('📊') }} />
       <Tabs.Screen name="progress" options={{ title: 'Progress', tabBarIcon: icon('📈') }} />
       <Tabs.Screen name="attendance" options={{ title: 'Attendance', tabBarIcon: icon('✅') }} />

@@ -31,7 +31,7 @@
 
 .gr-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .gr-try { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.gr-result { font-size: 1.1rem; color: #1e3a8a; }
+.gr-result { font-size: 1.1rem; color: var(--brand); }
 
 @media (max-width: 760px) {
   .gr-row { grid-template-columns: 12px 70px 1fr; }

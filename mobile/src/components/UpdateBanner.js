@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Text, Pressable, Linking, Platform } from 'react-native';
 import * as Application from 'expo-application';
-import { api, API_URL } from '../lib/api';
+import { api, getServer } from '../lib/api';
 import { C } from '../lib/theme';
 import { Card } from './ui';
 
@@ -26,7 +26,7 @@ export default function UpdateBanner() {
 
   if (!latest) return null;
   return (
-    <Pressable onPress={() => Linking.openURL(`${API_URL}/app`)} accessibilityRole="button">
+    <Pressable onPress={() => Linking.openURL(`${getServer()}/app`)} accessibilityRole="button">
       <Card style={{ backgroundColor: C.amberBg, borderColor: '#f59e0b', paddingVertical: 12 }}>
         <Text style={{ color: '#92400e', fontWeight: '800' }}>⬆ New version {latest} available</Text>
         <Text style={{ color: '#92400e', marginTop: 3 }}>Tap to download it. You'll stay signed in.</Text>

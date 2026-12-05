@@ -7,6 +7,9 @@ import { View, ActivityIndicator } from 'react-native';
 import { SessionProvider, useSession } from '../lib/session';
 import { Notifications, notificationsSupported } from '../lib/notifications';
 import { C } from '../lib/theme';
+import { loadSchoolProfile } from '../lib/school';
+import { useServer } from '../lib/api';
+import { useSchool } from '../lib/school';
 
 // Tapping a notification opens the screen it is about, for the right child.
 function NotificationTaps() {
@@ -30,14 +33,21 @@ function NotificationTaps() {
 
 function Root() {
   const { ready, session, child } = useSession();
+  const { server } = useServer();
+  const school = useSchool();
+  // The school's own name and logo, from its server (again whenever the school is changed)
+  useEffect(() => { if (ready) loadSchoolProfile(); }, [ready, server]);
   if (!ready) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' }}><ActivityIndicator size="large" color={C.navy} /></View>;
   }
   const signedIn = !!session;
   const header = { headerStyle: { backgroundColor: C.navy }, headerTintColor: '#fff', headerTitleStyle: { fontWeight: '700' } };
   return (
-    <Stack screenOptions={header}>
-      <Stack.Protected guard={!signedIn}>
+    <Stack key={school.color || 'standard'} screenOptions={header}>
+      <Stack.Protected guard={!signedIn && !server}>
+        <Stack.Screen name="choose-school" options={{ headerShown: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn && !!server}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn}>

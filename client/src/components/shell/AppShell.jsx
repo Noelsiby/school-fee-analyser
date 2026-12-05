@@ -11,6 +11,7 @@ import TopNavbar from '../TopNavbar';
 import SearchPalette from './SearchPalette';
 import '../../pages/admin/AdminLayout.css';
 import './Shell.css';
+import { SCHOOL, logoSrc } from '../../utils/school';
 
 const SWITCH_LABEL = { Admin: '🛡️ Admin', ClassTeacher: '📋 Class Teacher', SubjectTeacher: '✏️ Subject Teacher', TuitionHead: '📚 Tuition' };
 
@@ -50,9 +51,9 @@ export default function AppShell({ role, roleLabel, sections, theme = {}, quickN
       {menuOpen && <div className="sh-backdrop" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
       <aside className={`admin-sidebar sh-sidebar${menuOpen ? ' sh-open' : ''}`} style={theme.sidebar ? { background: theme.sidebar } : undefined}>
         <div className="sb-brand">
-          <img src={schoolLogo} alt="Matha School" className="sb-logo" />
+          <img src={logoSrc(schoolLogo)} alt={SCHOOL.shortName} className="sb-logo" />
           <div>
-            <p className="sb-school">Matha School</p>
+            <p className="sb-school">{SCHOOL.shortName}</p>
             <p className="sb-role" style={theme.accent ? { color: theme.accent } : undefined}>{roleLabel}</p>
           </div>
           <button className="sh-close" onClick={() => setMenuOpen(false)} aria-label="Close menu">✕</button>

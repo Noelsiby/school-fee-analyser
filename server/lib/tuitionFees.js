@@ -55,7 +55,8 @@ const DEFAULT_REMINDER = { enabled: false, day: 5, scope: 'all', note: '' };
 async function getSettings(prisma) {
   const row = await prisma.appSetting.findUnique({ where: { key: SETTINGS_KEY } });
   const v = row?.value || {};
-  return { upiId: '', payeeName: 'Matha School Tuition', ...v, reminder: { ...DEFAULT_REMINDER, ...(v.reminder || {}) }, reminderLog: v.reminderLog || [] };
+  const school = await require('./school').getSchool(prisma);
+  return { upiId: '', payeeName: `${school.shortName} Tuition`, ...v, reminder: { ...DEFAULT_REMINDER, ...(v.reminder || {}) }, reminderLog: v.reminderLog || [] };
 }
 async function saveSettings(prisma, value) {
   await prisma.appSetting.upsert({ where: { key: SETTINGS_KEY }, create: { key: SETTINGS_KEY, value }, update: { value } });

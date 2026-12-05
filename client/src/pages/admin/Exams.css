@@ -6,8 +6,8 @@
   font: inherit; font-size: 0.86rem; font-weight: 600; color: #475569;
 }
 .ex-tab span { margin-left: 4px; padding: 0 7px; border-radius: 999px; background: #f1f5f9; font-size: 0.75rem; }
-.ex-tab:hover { border-color: #1e3a8a; }
-.ex-tab-on { background: #1e3a8a; border-color: #1e3a8a; color: #fff; }
+.ex-tab:hover { border-color: var(--brand); }
+.ex-tab-on { background: var(--brand); border-color: var(--brand); color: #fff; }
 .ex-tab-on span { background: rgba(255, 255, 255, 0.2); }
 .ex-search { max-width: 260px; }
 
@@ -18,7 +18,7 @@
 }
 .ex-draft { border-left-color: #94a3b8; }
 .ex-open { border-left-color: #16a34a; }
-.ex-closed { border-left-color: #1e3a8a; }
+.ex-closed { border-left-color: var(--brand); }
 .ex-published { border-left-color: #d4a017; }
 
 .ex-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }

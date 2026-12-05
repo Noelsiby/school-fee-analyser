@@ -1,16 +1,16 @@
 /* ═══════════════════════════════════════════════════════════
    LoginPage.css — Matha English Medium School branding
-   Primary: #1E3A8A (deep blue)   Accent: #F5B700 (gold)
+   Primary: var(--brand) (deep blue)   Accent: #F5B700 (gold)
    ═══════════════════════════════════════════════════════════ */
 
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:wght@700&display=swap');
 
 /* ── Tokens ──────────────────────────────────────────────── */
 :root {
-  --blue-900: #0f2260;
-  --blue-800: #1E3A8A;
-  --blue-700: #1d4ed8;
-  --blue-600: #2563eb;
+  --blue-900: var(--brand-dark);
+  --blue-800: var(--brand);
+  --blue-700: var(--brand-light);
+  --blue-600: var(--brand-light);
   --blue-100: #dbeafe;
   --gold:     #F5B700;
   --gold-dark:#c49200;
@@ -39,7 +39,7 @@
   padding: 24px;
   position: relative;
   overflow: hidden;
-  background: linear-gradient(145deg, #0f2260 0%, #1E3A8A 40%, #1d4ed8 100%);
+  background: linear-gradient(145deg, var(--brand-dark) 0%, var(--brand) 40%, var(--brand-light) 100%);
   font-family: 'Inter', system-ui, sans-serif;
 }
 

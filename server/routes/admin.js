@@ -77,6 +77,12 @@ router.get('/exams/:id/results', ctrl.getExamResults);
 router.get('/exams/:id/students/:studentId/marks', ctrl.getStudentMarks);
 router.put('/exams/:id/students/:studentId/marks', ctrl.updateStudentMarks);
 
+// The school's own details (name, logo, address, phones, academic year)
+router.put('/school', require('../controllers/schoolController').updateSchool);
+// First-time setup guide for a new school
+router.get('/setup', require('../controllers/schoolController').getSetup);
+router.put('/setup/done', require('../controllers/schoolController').finishSetup);
+
 // Unlock a finalized exam
 router.put('/exams/:id/unlock', ctrl.unlockExam);
 // Send one class's marks back to its class teacher for review

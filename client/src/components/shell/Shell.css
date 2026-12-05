@@ -16,7 +16,7 @@
   border: 1.5px solid #e2e8f0; border-radius: 10px; background: #f8fafc; color: #64748b; cursor: pointer;
   font: inherit; font-size: 0.9rem; text-align: left;
 }
-.sh-search-btn:hover { border-color: #1e3a8a; background: #fff; }
+.sh-search-btn:hover { border-color: var(--brand); background: #fff; }
 .sh-search-btn span:nth-child(2) { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sh-search-btn kbd, .sp-input-row kbd {
   font: inherit; font-size: 0.72rem; padding: 2px 6px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #64748b;

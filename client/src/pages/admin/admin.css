@@ -1,14 +1,14 @@
 /* ═══════════════════════════════════════════════════
    admin.css — shared design system for all admin pages
-   Colors: Deep Blue #1E3A8A | Gold #F5B700
+   Colors: Deep Blue var(--brand) | Gold #F5B700
    ═══════════════════════════════════════════════════ */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
 /* ── Tokens ─────────────────────────────────────────────── */
 :root {
-  --blue:       #1E3A8A;
-  --blue-dark:  #0f2260;
-  --blue-mid:   #2563eb;
+  --blue:       var(--brand);
+  --blue-dark:  var(--brand-dark);
+  --blue-mid:   var(--brand-light);
   --blue-light: #dbeafe;
   --gold:       #F5B700;
   --gold-dark:  #b45309;
@@ -418,7 +418,7 @@ table.data-table tbody tr:hover { background: var(--gray-50); }
 .sj-rows { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
 .sj-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid #f1f5f9; }
 .sj-row:first-child { border-top: 0; }
-.sj-class-name { font-weight: 700; font-size: 0.84rem; color: #1e3a8a; }
+.sj-class-name { font-weight: 700; font-size: 0.84rem; color: var(--brand); }
 .sj-who { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .sj-teacher { display: inline-flex; align-items: center; gap: 2px; font-size: 0.82rem; color: #334155; background: #f1f5f9; border-radius: 999px; padding: 2px 4px 2px 10px; }
 .sj-teacher button { border: 0; background: none; color: #94a3b8; cursor: pointer; font-size: 0.72rem; padding: 2px 6px; border-radius: 999px; }
@@ -434,10 +434,10 @@ table.data-table tbody tr:hover { background: var(--gray-50); }
   display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 12px;
   background: #fff; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s;
 }
-.st-card:hover, .st-card:focus-visible { border-color: #1e3a8a; box-shadow: 0 3px 12px rgba(30, 58, 138, 0.1); outline: none; }
+.st-card:hover, .st-card:focus-visible { border-color: var(--brand); box-shadow: 0 3px 12px rgba(30, 58, 138, 0.1); outline: none; }
 .st-avatar {
   width: 38px; height: 38px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
-  background: linear-gradient(135deg, #1e3a8a, #3b82f6); color: #fff; font-weight: 800;
+  background: linear-gradient(135deg, var(--brand), #3b82f6); color: #fff; font-weight: 800;
 }
 .st-who { flex: 1; min-width: 0; display: grid; }
 .st-who strong { font-size: 0.92rem; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -7,6 +7,7 @@ import './admin.css';
 import './ExamResults.css';
 import schoolLogo from '../../assets/school-logo.png';
 import EditStudentMarks from './EditStudentMarks';
+import { SCHOOL, logoSrc } from '../../utils/school';
 
 // LKG, UKG, Class 1, Class 1A, Class 2 … in school order
 const classOrder = (name) => {
@@ -196,10 +197,10 @@ export default function ExamResultsPage() {
     <div className="admin-page er-page">
       {/* Print-only header */}
       <div className="print-only-header" style={{ display: 'none', textAlign: 'center', marginBottom: 16 }}>
-        <img src={schoolLogo} alt="School Logo" style={{ height: 60, marginBottom: 8 }} />
-        <h1 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0 }}>Matha English Medium School</h1>
+        <img src={logoSrc(schoolLogo)} alt="School Logo" style={{ height: 60, marginBottom: 8 }} />
+        <h1 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0 }}>{SCHOOL.name}</h1>
         <h2 style={{ fontSize: '1rem', fontWeight: 600, margin: '4px 0', color: '#374151' }}>{exam.name} Results</h2>
-        <p style={{ fontSize: '0.85rem', color: '#6b7280', margin: 0 }}>Academic Year 2026-27</p>
+        <p style={{ fontSize: '0.85rem', color: '#6b7280', margin: 0 }}>Academic Year {SCHOOL.academicYear}</p>
       </div>
 
       <style>{`
@@ -237,7 +238,7 @@ export default function ExamResultsPage() {
           </div>
         </div>
         <div className="er-head-actions">
-          {exam.status !== 'Draft' && !exam.isPublished && (
+          {exam.status === 'Closed' && !exam.isPublished && (
             <button className="btn btn-primary er-btn-green" disabled={publishing}
               title="Parents see the results on the results website and in the Student App"
               onClick={async () => {
@@ -530,7 +531,7 @@ export default function ExamResultsPage() {
             </div>
             <div className="confirm-body">
               <p className="confirm-icon">🔓</p>
-              <p className="confirm-msg">Revert <strong>{exam.name}</strong> back to Open?</p>
+              <p className="confirm-msg">Revert <strong>{exam.name}</strong> back to Open?{exam.isPublished ? ' Parents will stop seeing the results until you publish again.' : ''}</p>
               <p className="confirm-sub">
                 This is a safety hatch. It will revoke the Class Teacher's finalization and revert all approved marks back to "Submitted" status, allowing the Class Teacher to reject marks again. A notification will be sent to the Class Teacher.
               </p>

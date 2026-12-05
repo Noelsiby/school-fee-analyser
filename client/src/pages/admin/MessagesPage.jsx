@@ -6,6 +6,7 @@ import { byRoll } from '../../utils/rollOrder';
 import './admin.css';
 import '../students/StudentProfile.css'; // WhatsApp button, chips, links
 import './MessagesPage.css';
+import { SCHOOL } from '../../utils/school';
 
 const TITLE_MAX = 60;
 const BODY_MAX = 700;
@@ -16,7 +17,7 @@ const TOPICS = ['Holiday', 'Leave', 'Parent-Teacher Meeting', 'Fee Reminder', 'S
 // Must match the approved "school_notice" template in RichAutomate ({{1}} subject, {{2}} message).
 const previewText = (title, body) => [
   'Dear Parent,',
-  'This is a message from Matha English Medium School.',
+  `This is a message from ${SCHOOL.name}.`,
   '',
   `Subject: ${title || '…'}`,
   oneLine(body) || '…',
@@ -308,7 +309,7 @@ export default function MessagesPage() {
             <div className="msg-bubble">
               <div className="msg-bubble-head">School Notice</div>
               <div className="msg-bubble-text">{previewText(title.trim(), body)}</div>
-              <div className="msg-bubble-foot">Matha English Medium School</div>
+              <div className="msg-bubble-foot">{SCHOOL.name}</div>
             </div>
           </div>
         </div>

@@ -433,7 +433,7 @@ export default function ExamsPage() {
               .map(exam => {
                 const isConfigured = exam.subjectConfigs.length > 0;
                 const isInternal = exam.examType === 'INTERNAL_EXAM';
-                const canPublish = !exam.isPublished && (exam.status === 'Closed' || exam.status === 'Open');
+                const canPublish = !exam.isPublished && exam.status === 'Closed';
                 const classList = isInternal
                   ? (exam.enrollments || []).map(e => ({ id: e.class.id, name: e.class.name, done: e.status === 'Finalized' || exam.status === 'Closed' }))
                   : exam.class ? [{ id: exam.class.id, name: exam.class.name, done: exam.status === 'Closed' }] : [];

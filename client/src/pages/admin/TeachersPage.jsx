@@ -48,7 +48,7 @@ function TeacherForm({ form, setForm, error, loading, onSubmit, onCancel, mode }
         </div>
         <div className="form-group">
           <label className="form-label">Email <span className="required">*</span></label>
-          <input className="form-input" type="email" placeholder="teacher@matha.school" value={form.email}
+          <input className="form-input" type="email" placeholder="teacher@yourschool.in" value={form.email}
             onChange={e => setForm(f => ({ ...f, email: e.target.value }))} required />
         </div>
       </div>

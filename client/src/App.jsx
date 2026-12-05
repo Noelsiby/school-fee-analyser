@@ -26,6 +26,7 @@ import AtRiskPage             from './pages/admin/AtRiskPage';
 import AttendancePage         from './pages/attendance/AttendancePage';
 import TimetablePage          from './pages/timetable/TimetablePage';
 import StudentAppPage         from './pages/admin/StudentAppPage';
+import StudyBotPage           from './pages/admin/StudyBotPage';
 import PhotoDayPage           from './pages/admin/PhotoDayPage';
 import StudentsPage           from './pages/admin/StudentsPage';
 import ExamsPage              from './pages/admin/ExamsPage';
@@ -114,6 +115,7 @@ function AppRoutes() {
         <Route path="timetable"    element={<TimetablePage />} />
         <Route path="at-risk"      element={<AtRiskPage />} />
         <Route path="student-app"  element={<StudentAppPage />} />
+        <Route path="study-bot"    element={<StudyBotPage />} />
         <Route path="photo-day"    element={<PhotoDayPage />} />
         <Route path="messages"     element={<MessagesPage />} />
         <Route path="assistant"    element={<AssistantPage />} />

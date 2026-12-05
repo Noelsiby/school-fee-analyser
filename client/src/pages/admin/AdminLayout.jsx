@@ -38,6 +38,7 @@ const SECTIONS = [
     title: 'Parents & app',
     items: [
       { path: '/admin/student-app', label: 'Student App', icon: '📱' },
+      { path: '/admin/study-bot',   label: 'Study helper', icon: '🤖' },
       { path: '/admin/photo-day',   label: 'Photo day', icon: '📷' },
     ],
   },

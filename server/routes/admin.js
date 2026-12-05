@@ -119,6 +119,14 @@ router.put ('/app/settings',              appAdmin.saveSettings);
 router.post('/app/invites',               appAdmin.invite);
 router.post('/app/families/:phone/reset', appAdmin.reset);
 
+// ── Study helper ("Bob") of the Student App ──────────────────
+const studyBot = require('../controllers/botController');
+router.get ('/study-bot',                studyBot.adminGet);
+router.put ('/study-bot',                studyBot.adminSave);
+router.put ('/study-bot/syllabus',       studyBot.adminSyllabus);
+router.get ('/study-bot/reports',        studyBot.adminReports);
+router.put ('/study-bot/reports/:id',    studyBot.adminResolve);
+
 // ── School notices to parents (WhatsApp) ─────────────────────
 const notices = require('../controllers/noticeController');
 router.get ('/notices',             notices.list);

@@ -129,6 +129,16 @@ Push notifications go through the same Expo project for every school that uses t
 - [ ] Student App: link added under Admin → Student App; parents told the school address
 - [ ] Database backups on (see `docs/BACKUP-RESTORE.md`, one per school)
 
+## Study helper (optional)
+
+The Student App can include a study chatbot (named **Bob** by default). It is off until the school
+switches it on in **Admin → Study helper**. It needs `ANTHROPIC_API_KEY` in Render → Environment
+(type it there yourself, never in chat). Optional: `BOT_MONTHLY_BUDGET_USD` (default 5) stops the helper
+for the month when that much has been spent, and `BOT_MODEL` to pick the AI model. The school chooses the
+board (AP State, CBSE and others), languages, daily question limit and whether questions are saved for
+30 days (off by default). Children can tap "This looks wrong"; those reports appear in the same page.
+Reading answers aloud needs a fresh build of the Student App (it uses the phone's own free voice).
+
 ## Updating all schools
 
 Every Render service connected to this repository deploys when code is pushed, so a new feature

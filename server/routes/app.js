@@ -26,5 +26,9 @@ router.get(`${child[0]}/timetable`,  child[1], ctrl.timetable);
 router.get(`${child[0]}/notices`,    child[1], ctrl.notices);
 router.get(`${child[0]}/profile`,    child[1], ctrl.profile);
 router.get(`${child[0]}/photo`,      child[1], ctrl.photo);
+const botCtrl = require('../controllers/botController');
+router.get(`${child[0]}/bot`,         child[1], botCtrl.info);
+router.post(`${child[0]}/bot/ask`,    child[1], botCtrl.ask);
+router.post(`${child[0]}/bot/report`, child[1], botCtrl.report);
 
 module.exports = router;

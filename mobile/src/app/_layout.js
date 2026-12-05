@@ -55,6 +55,7 @@ function Root() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="timetable" options={{ title: 'Timetable' }} />
           <Stack.Screen name="notices" options={{ title: 'School notices' }} />
+          <Stack.Screen name="bot" options={{ title: 'Study helper' }} />
           <Stack.Screen name="profile" options={{ title: 'Profile' }} />
           <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         </Stack.Protected>

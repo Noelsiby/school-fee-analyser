@@ -200,7 +200,10 @@ async function askGemini({ system, history, question, model }) {
       body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, tools, generationConfig: { maxOutputTokens: 900, temperature: 0.2 } }),
       signal: AbortSignal.timeout(60000),
     });
-    if (!r.ok) throw new Error(`Gemini ${r.status}`);
+    if (!r.ok) {
+      let msg = ''; try { msg = (await r.json())?.error?.message || ''; } catch { /* empty */ }
+      throw new Error(`Gemini ${r.status}: ${String(msg).replace(process.env.GEMINI_API_KEY || ' ', '***').slice(0, 300)}`);
+    }
     const j = await r.json();
     used += costMicros(model, { input_tokens: j.usageMetadata?.promptTokenCount, output_tokens: j.usageMetadata?.candidatesTokenCount });
     const parts = j.candidates?.[0]?.content?.parts || [];

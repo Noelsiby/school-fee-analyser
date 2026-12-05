@@ -133,6 +133,16 @@ exports.adminGet = async (req, res) => {
   } catch (err) { fail(res, err); }
 };
 
+// POST /api/admin/study-bot/test — asks one tiny question so the admin can see WHY the helper fails
+exports.adminTest = async (req, res) => {
+  const provider = process.env.BOT_PROVIDER || (process.env.GEMINI_API_KEY ? 'gemini' : 'anthropic');
+  if (!bot.aiReady()) return res.json({ ok: false, provider, error: `No ${provider === 'gemini' ? 'GEMINI_API_KEY' : 'ANTHROPIC_API_KEY'} is set on this site.` });
+  try {
+    const r = await bot.ask({ system: 'Reply with ONLY this JSON: {"in_scope": true, "subject": "", "confident": true, "answer": "OK"}', history: [], question: 'test' });
+    res.json({ ok: true, provider, model: bot.MODEL(), answer: r.answer });
+  } catch (e) { res.json({ ok: false, provider, model: bot.MODEL(), error: String(e.message || e).slice(0, 400) }); }
+};
+
 // PUT /api/admin/study-bot
 exports.adminSave = async (req, res) => {
   try { res.json({ settings: await bot.saveBotSettings(prisma, req.body || {}) }); } catch (err) { fail(res, err); }

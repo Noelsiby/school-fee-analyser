@@ -22,6 +22,7 @@ export default function StudyBotPage() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [check, setCheck] = useState(null);
 
   const load = useCallback(async () => {
     const d = await apiCall('/api/admin/study-bot');
@@ -45,6 +46,11 @@ export default function StudyBotPage() {
       const d = await apiCall('/api/admin/study-bot', { method: 'PUT', body: { ...form, dailyLimit: Number(form.dailyLimit) } });
       setForm(d.settings); await load(); flash('Saved.');
     } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+
+  const runTest = async () => {
+    setBusy(true); setCheck(null);
+    try { setCheck(await apiCall('/api/admin/study-bot/test', { method: 'POST' })); } catch (e) { setCheck({ ok: false, error: e.message }); } finally { setBusy(false); }
   };
 
   const pickSubject = (c, s) => { setCls(c); setSub(s); setText(data?.syllabus?.[c]?.[s] || ''); };
@@ -117,6 +123,10 @@ export default function StudyBotPage() {
           <span><b>Save the questions for 30 days</b><br /><small className="an-sub">Off by default. When off, nothing a child types is stored. If you switch it on, tell parents; saved questions are deleted after 30 days.</small></span>
         </label>
         <button className="btn btn-primary" onClick={save} disabled={busy}>Save settings</button>
+        <button className="btn btn-ghost" style={{ marginLeft: 8 }} onClick={runTest} disabled={busy}>Test the AI</button>
+        {check && (check.ok
+          ? <div className="alert alert-success" style={{ marginTop: 10 }}>✅ The AI works ({check.provider}, {check.model}).</div>
+          : <div className="alert alert-error" style={{ marginTop: 10 }}>⚠ The AI did not answer ({check.provider}{check.model ? `, ${check.model}` : ''}): {check.error}</div>)}
         <p className="an-sub" style={{ marginTop: 10 }}>This month: {data.month.questions} questions, about ${data.month.spentUsd} of the ${data.month.budgetUsd} monthly limit. The helper rests by itself when the limit is reached.</p>
       </div>
 

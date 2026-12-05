@@ -428,7 +428,7 @@ const getSettings = async () => { const { reminderLog, lastAutoMonth, ...rest } 
 router.get('/settings', async (req, res) => { try { res.json({ settings: await getSettings() }); } catch (err) { fail(res, err); } });
 router.put('/settings', async (req, res) => {
   const upiId = cleanText(req.body?.upiId, 100);
-  const payeeName = cleanText(req.body?.payeeName, 50) || 'Matha School Tuition';
+  const payeeName = cleanText(req.body?.payeeName, 50) || `${(await require('../lib/school').getSchool(prisma)).shortName} Tuition`;
   if (upiId && !UPI_ID.test(upiId)) return res.status(400).json({ error: 'That doesn\'t look like a UPI ID. It looks like name@bank, e.g. 9876543210@okaxis (see GPay → Profile → UPI ID).' });
   try {
     await fees.saveSettings(prisma, { ...(await fees.getSettings(prisma)), upiId, payeeName });

@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import schoolLogo from '../assets/school-logo.png';
+import { logoSrc } from '../utils/school';
 
 // ─────────────────────────────────────────────────────────────
 // AuthContext
@@ -151,7 +152,7 @@ export function AuthProvider({ children }) {
     // Show nothing (or a loader) until the initial /api/auth/me call completes
     return (
       <div className="app-splash" role="status" aria-label="Loading">
-        <img src={schoolLogo} alt="" className="app-splash-logo" />
+        <img src={logoSrc(schoolLogo)} alt="" className="app-splash-logo" />
         <span className="spinner spinner-dark" />
       </div>
     );

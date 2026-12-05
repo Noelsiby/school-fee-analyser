@@ -6,9 +6,11 @@ import { useSession } from '../lib/session';
 import { photoSource } from '../lib/api';
 import { C } from '../lib/theme';
 import { Screen, Muted, s } from '../components/ui';
+import { useSchool } from '../lib/school';
 
 export default function ChooseChild() {
   const { session, chooseChild, child } = useSession();
+  const school = useSchool();
   const router = useRouter();
   const [picked, setPicked] = useState(null);
   // Go to the app once the chosen child is active (the app's screens unlock then)
@@ -21,7 +23,7 @@ export default function ChooseChild() {
   };
   return (
     <Screen childBar={false}>
-      <Muted>Your children at Matha English Medium School. You can switch any time from the top of each screen.</Muted>
+      <Muted>Your children at {school.name}. You can switch any time from the top of each screen.</Muted>
       {(session?.children || []).map((c) => (
         <Pressable key={c.id} onPress={() => pick(c.id)} accessibilityRole="button"
           style={({ pressed }) => [s.childBar, c.id === session.childId && { borderColor: C.navy, borderWidth: 2 }, pressed && { opacity: 0.8 }]}>

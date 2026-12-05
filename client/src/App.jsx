@@ -16,6 +16,8 @@ import ClassDetailPage        from './pages/admin/ClassDetailPage';
 import TeachersPage           from './pages/admin/TeachersPage';
 import SubjectsPage           from './pages/admin/SubjectsPage';
 import GradingPage            from './pages/admin/GradingPage';
+import SchoolDetailsPage      from './pages/admin/SchoolDetailsPage';
+import SetupWizardPage        from './pages/admin/SetupWizardPage';
 import MessagesPage           from './pages/admin/MessagesPage';
 import AssistantPage          from './pages/admin/AssistantPage';
 import AnalyserPage           from './pages/analysis/AnalyserPage';
@@ -24,6 +26,7 @@ import AtRiskPage             from './pages/admin/AtRiskPage';
 import AttendancePage         from './pages/attendance/AttendancePage';
 import TimetablePage          from './pages/timetable/TimetablePage';
 import StudentAppPage         from './pages/admin/StudentAppPage';
+import StudyBotPage           from './pages/admin/StudyBotPage';
 import PhotoDayPage           from './pages/admin/PhotoDayPage';
 import StudentsPage           from './pages/admin/StudentsPage';
 import ExamsPage              from './pages/admin/ExamsPage';
@@ -53,14 +56,14 @@ import TuitionStudentReport   from './pages/tuition/TuitionStudentReport';
 import TuitionFeeReportPage   from './pages/tuition/TuitionFeeReportPage';
 
 // Root redirect: if logged in → go to active role's dashboard; else → /login
-// Exception: if accessed via results.mathaschool.in, serve PublicResults directly
-// so the browser URL stays at results.mathaschool.in/ with no redirect.
+// Exception: if accessed via a results.<school domain> address, serve PublicResults directly
+// so the browser URL stays put with no redirect.
 function RootRedirect() {
   const { isAuthenticated, activeRole } = useAuth();
 
   // Hostname-based shortcut for the results subdomain.
   // window.location.hostname is 'localhost' in development, so this is production-safe.
-  if (window.location.hostname === 'results.mathaschool.in') {
+  if (window.location.hostname.startsWith('results.')) {
     return <PublicResults />;
   }
 
@@ -87,6 +90,9 @@ function AppRoutes() {
         }
       />
 
+      {/* ── First-time setup for a new school (full page, no menu) ── */}
+      <Route path="/setup" element={<ProtectedRoute allowedRoles={['Admin']}><SetupWizardPage /></ProtectedRoute>} />
+
       {/* ── Admin module (nested routes) ───────────────────── */}
       <Route
         path="/admin"
@@ -103,11 +109,13 @@ function AppRoutes() {
         <Route path="teachers"     element={<TeachersPage />} />
         <Route path="subjects"     element={<SubjectsPage />} />
         <Route path="grading"      element={<GradingPage />} />
+        <Route path="school"       element={<SchoolDetailsPage />} />
         <Route path="quick-answers" element={<QuickAnswersPage />} />
         <Route path="attendance"   element={<AttendancePage role="admin" />} />
         <Route path="timetable"    element={<TimetablePage />} />
         <Route path="at-risk"      element={<AtRiskPage />} />
         <Route path="student-app"  element={<StudentAppPage />} />
+        <Route path="study-bot"    element={<StudyBotPage />} />
         <Route path="photo-day"    element={<PhotoDayPage />} />
         <Route path="messages"     element={<MessagesPage />} />
         <Route path="assistant"    element={<AssistantPage />} />

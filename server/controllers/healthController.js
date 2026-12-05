@@ -9,7 +9,7 @@ const getHealth = async (req, res) => {
   res.status(200).json({
     status: 'ok',
     database,
-    service: 'Matha School Exam Manager API',
+    service: 'School Exam Manager API',
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development',
   });

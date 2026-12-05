@@ -271,3 +271,19 @@ exports.readNotifications = async (req, res) => {
     res.json({ ok: true });
   } catch (err) { fail(res, err); }
 };
+
+/** Weak subjects from the child's latest published full result (plain text for the study bot). */
+exports.focusFor = async (studentId) => {
+  const snaps = await publishedSnapshots(studentId);
+  const latest = [...snaps].reverse().find((s) => s.complete);
+  if (!latest) return { text: '', subjects: [] };
+  const rows = (latest.subjects || [])
+    .filter((x) => !x.absent && x.maxMarks > 0 && typeof x.total === 'number')
+    .map((x) => ({ name: x.name, pct: Math.round((x.total / x.maxMarks) * 100) }))
+    .sort((a, b) => a.pct - b.pct);
+  const weak = rows.filter((r) => r.pct < 60).slice(0, 3);
+  return {
+    subjects: weak.map((w) => w.name),
+    text: weak.length ? `${latest.examName}: weaker in ${weak.map((w) => `${w.name} (${w.pct}%)`).join(', ')}` : '',
+  };
+};

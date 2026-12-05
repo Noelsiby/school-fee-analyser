@@ -7,16 +7,16 @@
 import { Document, Page, View, Text, Image, Link, StyleSheet, pdf } from '@react-pdf/renderer';
 import QRCode from 'qrcode';
 import schoolLogo from '../../assets/school-logo-report.jpg';
-import { SCHOOL } from '../../utils/school';
+import { SCHOOL, logoSrc, pdfBrand } from '../../utils/school';
 
-const NAVY = '#1e3a8a', GOLD = '#d4a017', MUTED = '#64748b', LINE = '#94a3b8';
+const NAVY = pdfBrand(), GOLD = '#d4a017', MUTED = '#64748b', LINE = '#94a3b8';
 
 const s = StyleSheet.create({
   page: { padding: 18, fontFamily: 'Helvetica', fontSize: 9, color: '#0f172a', flexDirection: 'row', flexWrap: 'wrap' },
   // A4 (595 × 842 pt) minus the page padding → four slips of 279 × 402 pt
   slip: { width: 279, height: 402, padding: 12, borderWidth: 1, borderColor: LINE, borderStyle: 'dashed' },
   head: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
-  logo: { width: 30, height: 33, marginRight: 8 },
+  logo: { width: 30, height: 33, marginRight: 8, objectFit: 'contain' },
   school: { fontFamily: 'Helvetica-Bold', fontSize: 10.5, color: NAVY },
   app: { fontSize: 8.5, color: MUTED },
   rule: { height: 2, backgroundColor: GOLD, marginBottom: 7 },
@@ -45,7 +45,7 @@ function Slip({ invite, qr, url }) {
   return (
     <View style={s.slip} wrap={false}>
       <View style={s.head}>
-        <Image src={schoolLogo} style={s.logo} />
+        <Image src={logoSrc(schoolLogo, true)} style={s.logo} />
         <View>
           <Text style={s.school}>{SCHOOL.name}</Text>
           <Text style={s.app}>Student App: results, attendance, timetable and notices</Text>

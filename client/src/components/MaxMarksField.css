@@ -29,7 +29,7 @@
   min-width: 44px;
 }
 
-.mmf-main { color: #1e3a8a; }
+.mmf-main { color: var(--brand); }
 .mmf-plus-wrap { display: flex; align-items: flex-end; gap: 6px; }
 .mmf-plus {
   padding: 6px 0;

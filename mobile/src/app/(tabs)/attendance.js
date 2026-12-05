@@ -75,8 +75,8 @@ export default function Attendance() {
   );
 }
 
-const big = { fontSize: 26, fontWeight: '800', color: C.navy, marginVertical: 2 };
+const big = { fontSize: 26, fontWeight: '800', get color() { return C.navy; }, marginVertical: 2 };
 const cell = { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 3, textAlign: 'center' };
 const day = { width: 34, height: 34, lineHeight: 34, borderRadius: 17, textAlign: 'center', color: C.ink, overflow: 'hidden' };
 const nav = { paddingHorizontal: 14, paddingVertical: 4 };
-const navText = { fontSize: 26, color: C.navy };
+const navText = { fontSize: 26, get color() { return C.navy; } };

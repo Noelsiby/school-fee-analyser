@@ -1,0 +1,16 @@
+{
+  "name": "Matha School",
+  "slug": "matha-school",
+  "scheme": "mathaschool",
+  "androidPackage": "in.mathaschool.app",
+  "iosBundleId": "in.mathaschool.app",
+  "apiUrl": "https://portal.mathaschool.in",
+  "chooseSchool": true,
+  "easProjectId": "bd6e7b8f-ff84-44c6-b6cf-6a266b333fc2",
+  "easOwner": "noel-11s-team",
+  "fallback": {
+    "name": "Matha English Medium School",
+    "shortName": "Matha School",
+    "place": "Kaikalur"
+  }
+}

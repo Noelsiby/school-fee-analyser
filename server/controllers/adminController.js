@@ -19,6 +19,7 @@ const { gradeFor }     = require('../lib/grades');
 const { snapshotExam, refreshStaleSnapshots } = require('../lib/snapshots');
 const { notifyFamilies } = require('../lib/push');
 const { importStudentsCSV } = require('../lib/studentImport');
+const { getSchool } = require('../lib/school');
 const { renumberPlan } = require('../lib/rollOrder');
 const prisma = require('../lib/prisma'); // shared, small pool
 
@@ -1442,7 +1443,10 @@ exports.unlockExam = async (req, res) => {
       where: { id },
       data: {
         status: 'Open',
-        isLocked: false
+        isLocked: false,
+        // Marks may change, so parents stop seeing the old results until the admin publishes again
+        isPublished: false,
+        publishedAt: null,
       }
     });
     // School-wide exam: every class opens again too
@@ -1522,7 +1526,7 @@ exports.sendBackClass = async (req, res) => {
           data: { status: 'SubmittedToClassTeacher' },
         }),
       // The exam takes changes again; for a school-wide exam the other classes stay finalized
-      prisma.exam.update({ where: { id: examId }, data: { status: 'Open', isLocked: false } }),
+      prisma.exam.update({ where: { id: examId }, data: { status: 'Open', isLocked: false, isPublished: false, publishedAt: null } }),
     ];
     if (internal) {
       // Classes finalized before (all of them, when the exam was closed) stay finalized
@@ -1559,9 +1563,10 @@ exports.sendBackClass = async (req, res) => {
     if (unique.length) await prisma.notification.createMany({ data: unique });
 
     res.json({
-      message: subject
+      message: (subject
         ? `${subject.name} of ${cls.name} sent back to ${teachers.map((t) => t.name).join(', ') || 'its teacher'}.`
-        : `${cls.name} sent back to the class teacher for review.`,
+        : `${cls.name} sent back to the class teacher for review.`)
+        + (exam.isPublished ? ' The results are hidden from parents until you publish them again.' : ''),
       marksReopened: reopened.count,
       hasClassTeacher: !!cls.classTeacherId,
       subjectTeachers: teachers.map((t) => t.name),
@@ -1850,11 +1855,13 @@ exports.exportExamResultsWord = async (req, res) => {
 
     const computeGrade = gradeFor;
 
+    const school = await getSchool(prisma);
+    const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const schoolHeader = `
       <div class="school-header">
-        <h1>Matha English Medium School</h1>
+        <h1>${esc(school.name)}</h1>
         <h2>${exam.name} Results</h2>
-        <p>Academic Year 2026-27</p>
+        <p>Academic Year ${esc(school.academicYear)}</p>
       </div>`;
 
     // Generate HTML for Word
@@ -1952,6 +1959,14 @@ exports.publishPublicResults = async (req, res) => {
   try {
     const exam = await prisma.exam.findUnique({ where: { id: examId } });
     if (!exam) return res.status(404).json({ error: 'Exam not found' });
+
+    // Parents must never see marks the class teacher has not finalized yet
+    if (exam.examType === 'INTERNAL_EXAM') {
+      const waiting = await prisma.examClassEnrollment.findMany({ where: { examId, status: { not: 'Finalized' } }, include: { class: { select: { name: true } } } });
+      if (waiting.length) return res.status(400).json({ error: `These classes have not finalized their marks yet: ${waiting.map((w) => w.class.name).join(', ')}. Ask the class teachers to finalize first.` });
+    } else if (exam.status !== 'Closed' && !exam.isLocked) {
+      return res.status(400).json({ error: 'The class teacher has not finalized this exam yet. Parents can see the results only after the marks are finalized.' });
+    }
 
     // Unpublish any other exam
     await prisma.exam.updateMany({

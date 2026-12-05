@@ -7,9 +7,10 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { useApi } from '../../hooks/useApi';
 import { rupees } from './tuition';
+import { SCHOOL } from '../../utils/school';
 
 const upiLink = ({ upiId, payeeName, amount, note }) => {
-  const p = new URLSearchParams({ pa: upiId, pn: payeeName || 'Matha School Tuition', cu: 'INR' });
+  const p = new URLSearchParams({ pa: upiId, pn: payeeName || `${SCHOOL.shortName} Tuition`, cu: 'INR' });
   if (Number(amount) > 0) p.set('am', String(Number(amount)));
   if (note) p.set('tn', note.slice(0, 50));
   return `upi://pay?${p.toString()}`;

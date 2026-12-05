@@ -77,6 +77,12 @@ router.get('/exams/:id/results', ctrl.getExamResults);
 router.get('/exams/:id/students/:studentId/marks', ctrl.getStudentMarks);
 router.put('/exams/:id/students/:studentId/marks', ctrl.updateStudentMarks);
 
+// The school's own details (name, logo, address, phones, academic year)
+router.put('/school', require('../controllers/schoolController').updateSchool);
+// First-time setup guide for a new school
+router.get('/setup', require('../controllers/schoolController').getSetup);
+router.put('/setup/done', require('../controllers/schoolController').finishSetup);
+
 // Unlock a finalized exam
 router.put('/exams/:id/unlock', ctrl.unlockExam);
 // Send one class's marks back to its class teacher for review
@@ -112,6 +118,14 @@ router.get ('/app/families',              appAdmin.families);
 router.put ('/app/settings',              appAdmin.saveSettings);
 router.post('/app/invites',               appAdmin.invite);
 router.post('/app/families/:phone/reset', appAdmin.reset);
+
+// ── Study helper ("Bob") of the Student App ──────────────────
+const studyBot = require('../controllers/botController');
+router.get ('/study-bot',                studyBot.adminGet);
+router.put ('/study-bot',                studyBot.adminSave);
+router.put ('/study-bot/syllabus',       studyBot.adminSyllabus);
+router.get ('/study-bot/reports',        studyBot.adminReports);
+router.put ('/study-bot/reports/:id',    studyBot.adminResolve);
 
 // ── School notices to parents (WhatsApp) ─────────────────────
 const notices = require('../controllers/noticeController');

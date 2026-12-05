@@ -876,3 +876,46 @@ model TuitionSalary {
   @@unique([teacherId, month])
   @@map("tuition_salaries")
 }
+
+// ── Study bot ("Bob"): the Student App's syllabus-only helper ──────────────────
+// How many questions a student asked today, and what they cost (micro-dollars).
+model BotUsage {
+  id          Int    @id @default(autoincrement())
+  studentId   Int
+  day         String // YYYY-MM-DD (India time)
+  count       Int    @default(0)
+  costMicros  Int    @default(0)
+
+  @@unique([studentId, day])
+  @@map("bot_usage")
+}
+
+// "This answer looks wrong": sent to the school so a teacher can check it.
+model BotReport {
+  id            Int       @id @default(autoincrement())
+  studentId     Int?
+  className     String
+  subject       String?
+  question      String
+  answer        String
+  note          String?
+  status        String    @default("open") // open | resolved
+  teacherAnswer String?
+  createdAt     DateTime  @default(now())
+  resolvedAt    DateTime?
+
+  @@map("bot_reports")
+}
+
+// Only filled when the school switches on "save questions for 30 days".
+model BotChat {
+  id        Int      @id @default(autoincrement())
+  studentId Int
+  className String
+  question  String
+  answer    String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("bot_chats")
+}

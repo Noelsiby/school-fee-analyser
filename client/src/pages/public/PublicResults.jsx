@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { partsSummary } from '../../utils/subjectParts';
-import { SCHOOL } from '../../utils/school';
+import { SCHOOL, logoSrc } from '../../utils/school';
 import { gradeFor, gradeTone, passMarkOf, useGradeScale } from '../../utils/grades';
 import { useApi } from '../../hooks/useApi';
 import schoolLogo from '../../assets/school-logo.png';
@@ -252,8 +252,8 @@ export default function PublicResults() {
       <div className="public-portal">
         <Styles />
         <header className="portal-header">
-          <img src={schoolLogo} alt="Matha English Medium School" className="portal-logo" />
-          <h1 className="school-name-title">Matha English Medium School</h1>
+          <img src={logoSrc(schoolLogo)} alt={SCHOOL.name} className="portal-logo" />
+          <h1 className="school-name-title">{SCHOOL.name}</h1>
           <p className="portal-subtitle">EXAM RESULTS PORTAL</p>
           <div className="gold-divider" />
           <div className="academic-year">Academic Year {SCHOOL.academicYear}</div>
@@ -279,12 +279,12 @@ export default function PublicResults() {
     return (
       <div className="not-published">
         <Styles />
-        <img src={schoolLogo} alt="Matha English Medium School" className="portal-logo" style={{ width: 100, height: 100, animation: 'fadeScaleIn 600ms ease-out forwards' }} />
+        <img src={logoSrc(schoolLogo)} alt={SCHOOL.name} className="portal-logo" style={{ width: 100, height: 100, animation: 'fadeScaleIn 600ms ease-out forwards' }} />
         <div className="not-published-icon">📋</div>
         <h1>Results Not Yet Published</h1>
         <p>Please check back later or contact the school.</p>
         <div className="not-published-card">
-          <h3>Matha English Medium School</h3>
+          <h3>{SCHOOL.name}</h3>
           <p>{SCHOOL.address}</p>
           <p style={{ marginTop: 8 }}>Phone: {SCHOOL.phones.map(p => `+91 ${p}`).join(' / ')}</p>
         </div>
@@ -309,16 +309,16 @@ export default function PublicResults() {
       
       {/* Print Header */}
       <div className="print-header-logo">
-        <img src={schoolLogo} alt="Matha English Medium School" />
-        <h2>Matha English Medium School</h2>
+        <img src={logoSrc(schoolLogo)} alt={SCHOOL.name} />
+        <h2>{SCHOOL.name}</h2>
         <h3>{publishedExam.name} Results</h3>
         {selectedClass && <h4>Class: {selectedClass.classInfo.name}</h4>}
       </div>
 
       {/* Branded Header */}
       <header className="portal-header">
-        <img src={schoolLogo} alt="Matha English Medium School" className="portal-logo" />
-        <h1 className="school-name-title">Matha English Medium School</h1>
+        <img src={logoSrc(schoolLogo)} alt={SCHOOL.name} className="portal-logo" />
+        <h1 className="school-name-title">{SCHOOL.name}</h1>
         <p className="portal-subtitle">EXAM RESULTS PORTAL</p>
         <div className="gold-divider" />
         <div className="academic-year">Academic Year {SCHOOL.academicYear}</div>
@@ -508,7 +508,7 @@ export default function PublicResults() {
 
       <footer className="portal-footer">
         <p style={{ margin: 0, fontSize: '0.95rem' }}>© {new Date().getFullYear()} {SCHOOL.name}, {SCHOOL.address} · Ph: {SCHOOL.phones.join(' / ')}</p>
-        <p style={{ margin: '4px 0 0 0', fontSize: '0.85rem', opacity: 0.8 }}>Powered by Matha Exam Manager</p>
+        <p style={{ margin: '4px 0 0 0', fontSize: '0.85rem', opacity: 0.8 }}>Powered by School Exam Manager</p>
       </footer>
     </div>
   );
@@ -518,7 +518,7 @@ export default function PublicResults() {
 const Styles = () => (
   <style>{`
     :root {
-      --primary-blue: #1E3A8A;
+      --primary-blue: var(--brand, #1E3A8A);
       --accent-gold: #F5B700;
       --success-green: #16A34A;
       --bg-color: #F9FAFB;

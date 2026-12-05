@@ -165,20 +165,41 @@ HOW TO ANSWER
 - Be accurate. If you are not sure, set confident to false and tell the child kindly to ask the teacher. Never invent facts, chapters or formulas.
 - Never ask for or mention personal details (name, phone, address, photos). Be kind and encouraging.${focus ? `\n- The child's recent results (use only if it helps, gently, never scolding): ${focus}` : ''}
 
-REPLY FORMAT: reply with ONLY one JSON object, nothing else:
-{"in_scope": true or false, "subject": "the subject name or empty", "confident": true or false, "answer": "the answer text"}`;
+REPLY FORMAT (plain text, exactly these lines, no JSON, no code blocks, never use backslash-u escape codes; write real letters of the language):
+in_scope: yes or no
+subject: the subject name or leave empty
+confident: yes or no
+---
+the answer text, written in ${LANGUAGE_NOTE[language]}`;
 }
 
 let client = null;
 const getClient = () => { if (!client) client = new Anthropic({ timeout: 60 * 1000, maxRetries: 1 }); return client; };
 
+const unescapeU = (t) => String(t).replace(/\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+
+/** Reads the plain-text reply (header lines, "---", answer). Also accepts the older JSON reply. */
 function parseReply(text) {
-  const m = /\{[\s\S]*\}/.exec(text || '');
-  if (!m) return null;
+  const t = String(text || '').replace(/^```[a-z]*\n?|```$/gm, '').trim();
+  const cut = t.search(/\n\s*-{3,}\s*(\n|$)/);
+  if (/^\s*in_scope:/i.test(t) && cut > 0) {
+    const head = t.slice(0, cut);
+    const answer = unescapeU(t.slice(cut).replace(/^\s*-{3,}\s*/, '')).trim().slice(0, 3000);
+    if (!answer) return null;
+    const get = (k) => (new RegExp('^\s*' + k + ':[ \t]*(.*)$', 'im').exec(head) || [])[1] || '';
+    return {
+      inScope: !/^(no|false)/i.test(get('in_scope').trim()),
+      subject: get('subject').trim().slice(0, 60),
+      confident: !/^(no|false)/i.test(get('confident').trim() || 'yes'),
+      answer,
+    };
+  }
+  const j0 = /\{[\s\S]*\}/.exec(t);
+  if (!j0) return null;
   try {
-    const j = JSON.parse(m[0]);
+    const j = JSON.parse(j0[0]);
     if (typeof j.answer !== 'string') return null;
-    return { inScope: j.in_scope !== false, subject: String(j.subject || '').slice(0, 60), confident: j.confident !== false, answer: j.answer.trim().slice(0, 3000) };
+    return { inScope: j.in_scope !== false, subject: String(j.subject || '').slice(0, 60), confident: j.confident !== false, answer: unescapeU(j.answer).trim().slice(0, 3000) };
   } catch { return null; }
 }
 

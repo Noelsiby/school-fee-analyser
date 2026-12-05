@@ -42,9 +42,9 @@ const DEFAULTS = {
 // Which AI answers: Gemini (free tier) when GEMINI_API_KEY is set, otherwise Claude. BOT_PROVIDER=anthropic|gemini forces one.
 const PROVIDER = () => (process.env.BOT_PROVIDER || (process.env.GEMINI_API_KEY ? 'gemini' : 'anthropic')).toLowerCase();
 const aiReady = () => (PROVIDER() === 'gemini' ? !!process.env.GEMINI_API_KEY : !!process.env.ANTHROPIC_API_KEY);
-const MODEL = () => process.env.BOT_MODEL || (PROVIDER() === 'gemini' ? 'gemini-2.5-flash' : 'claude-haiku-5-5');
+const MODEL = () => process.env.BOT_MODEL || (PROVIDER() === 'gemini' ? 'gemini-3.5-flash-lite' : 'claude-haiku-5-5');
 const BUDGET_MICROS = () => Math.round((Number(process.env.BOT_MONTHLY_BUDGET_USD) || 5) * 1e6);
-const PRICE = { 'gemini-2.5-flash': [0.3, 2.5], 'claude-haiku-5-5': [0.1, 0.5], 'claude-sonnet-5-5': [2, 10], 'claude-opus-5-5': [4, 20] }; // US$ per million tokens: in, out
+const PRICE = { 'gemini-3.5-flash-lite': [0.3, 2.5], 'claude-haiku-5-5': [0.1, 0.5], 'claude-sonnet-5-5': [2, 10], 'claude-opus-5-5': [4, 20] }; // US$ per million tokens: in, out
 const MAX_QUESTION = 500;
 const MAX_HISTORY = 6;
 const MAX_ROUNDS = 4;
@@ -183,7 +183,7 @@ function parseReply(text) {
 }
 
 const costMicros = (model, u) => {
-  const [pi, po] = PRICE[model] || (/^gemini/.test(model) ? PRICE['gemini-2.5-flash'] : PRICE['claude-haiku-5-5']);
+  const [pi, po] = PRICE[model] || (/^gemini/.test(model) ? PRICE['gemini-3.5-flash-lite'] : PRICE['claude-haiku-5-5']);
   return Math.max(1, Math.round((u.input_tokens || 0) * pi + (u.output_tokens || 0) * po));
 };
 

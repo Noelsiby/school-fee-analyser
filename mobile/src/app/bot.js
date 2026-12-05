@@ -7,6 +7,7 @@ import { useSession } from '../lib/session';
 import { api } from '../lib/api';
 import { C } from '../lib/theme';
 import { Card, Muted, Loading, ErrorBox } from '../components/ui';
+import BotAvatar from '../components/BotAvatar';
 
 // Read-aloud uses the phone's own free voice. Missing in older builds → the button simply hides.
 let Speech = null;
@@ -73,12 +74,17 @@ export default function Bot() {
 
   const out = left === 0;
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior="padding" keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 60}>
       <Stack.Screen options={{ title: name }} />
       <ScrollView ref={scroll} contentContainerStyle={{ padding: 16, paddingBottom: 8 }} keyboardShouldPersistTaps="handled" onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
         <Card>
-          <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink }}>Hi {child?.name?.split(' ')[0]}! I am {name} 👋</Text>
-          <Muted style={{ marginTop: 4 }}>Ask me any doubt from your {info.board} lessons. I can help in the language you choose below.</Muted>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <BotAvatar size={64} busy={busy} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink }}>Hi {child?.name?.split(' ')[0]}! I am {name} 👋</Text>
+              <Muted style={{ marginTop: 4 }}>Ask me for help with any lesson doubt. Pick your language below, then type your question.</Muted>
+            </View>
+          </View>
           {info.focus?.length > 0 && (
             <View style={{ marginTop: 10, backgroundColor: C.soft || '#eef2ff', borderRadius: 10, padding: 10 }}>
               <Text style={{ color: C.ink }}>💡 You can get even better in <Text style={{ fontWeight: '800' }}>{info.focus.join(', ')}</Text>. Ask me about them anytime!</Text>
@@ -102,7 +108,9 @@ export default function Bot() {
         </View>
 
         {msgs.map((m, i) => (
-          <View key={i} style={{ alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '88%', marginBottom: 10 }}>
+          <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '92%', marginBottom: 10 }}>
+            {m.role === 'assistant' && <BotAvatar size={34} />}
+            <View style={{ flexShrink: 1 }}>
             <View style={{ backgroundColor: m.role === 'user' ? C.navy : '#fff', borderRadius: 14, padding: 12, borderWidth: m.role === 'user' ? 0 : 1, borderColor: C.line }}>
               <Text style={{ color: m.role === 'user' ? '#fff' : (m.error ? C.red || '#b91c1c' : C.ink), lineHeight: 22, fontSize: 15 }}>{m.content}</Text>
               {m.role === 'assistant' && !m.error && m.inScope && m.confident === false && (
@@ -115,9 +123,15 @@ export default function Bot() {
                 {m.reported ? <Muted>Sent to school ✓</Muted> : <Pressable onPress={() => report(i, m)}><Text style={{ color: C.muted }}>🚩 This looks wrong</Text></Pressable>}
               </View>
             )}
+            </View>
           </View>
         ))}
-        {busy && <Muted style={{ marginLeft: 4 }}>{name} is thinking…</Muted>}
+        {busy && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <BotAvatar size={34} busy />
+            <Muted>{name} is thinking…</Muted>
+          </View>
+        )}
       </ScrollView>
 
       <View style={{ padding: 12, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: '#fff' }}>

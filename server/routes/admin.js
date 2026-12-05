@@ -123,6 +123,7 @@ router.post('/app/families/:phone/reset', appAdmin.reset);
 const studyBot = require('../controllers/botController');
 router.get ('/study-bot',                studyBot.adminGet);
 router.put ('/study-bot',                studyBot.adminSave);
+router.post('/study-bot/test',           studyBot.adminTest);
 router.put ('/study-bot/syllabus',       studyBot.adminSyllabus);
 router.get ('/study-bot/reports',        studyBot.adminReports);
 router.put ('/study-bot/reports/:id',    studyBot.adminResolve);

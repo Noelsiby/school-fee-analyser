@@ -66,8 +66,6 @@ export default function Home() {
             </Card>
           </Pressable>
 
-          <BotCard />
-
           <Card>
             <Title>School notices</Title>
             {data.notices.length === 0 ? <Muted>No notices yet.</Muted> : data.notices.map((n) => (
@@ -86,18 +84,3 @@ export default function Home() {
   );
 }
 
-// "Ask <helper>" card: only shown when the school has switched the study helper on.
-function BotCard() {
-  const router = useRouter();
-  const { data } = useLoad('/bot');
-  if (!data?.enabled) return null;
-  return (
-    <Pressable onPress={() => router.push('/bot')} accessibilityRole="button">
-      <Card>
-        <Title>🤖 Ask {data.name}</Title>
-        <Muted style={{ marginTop: 4 }}>Stuck on a lesson? Ask your doubt in English, Telugu, Hindi, Tamil, Kannada or Malayalam.</Muted>
-        <Text style={{ color: C.navy, fontWeight: '700', marginTop: 10 }}>Start chatting ›</Text>
-      </Card>
-    </Pressable>
-  );
-}

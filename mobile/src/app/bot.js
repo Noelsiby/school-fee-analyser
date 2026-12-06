@@ -4,7 +4,7 @@ import { View, Text, TextInput, Pressable, ScrollView, KeyboardAvoidingView, Pla
 import { Stack } from 'expo-router';
 import { useLoad } from '../lib/useLoad';
 import { useSession } from '../lib/session';
-import { api } from '../lib/api';
+import { api, getServer } from '../lib/api';
 import { C } from '../lib/theme';
 import { Card, Muted, Loading, ErrorBox } from '../components/ui';
 import BotAvatar from '../components/BotAvatar';
@@ -146,7 +146,10 @@ export default function Bot() {
             )}
           </View>
         ) : (
-          <Muted style={{ marginBottom: 12 }}>🔇 To hear {name} speak, install the latest version of the app.</Muted>
+          <Pressable onPress={() => Linking.openURL(`${getServer()}/app`)} style={{ marginBottom: 12, backgroundColor: '#fffbeb', borderRadius: 10, padding: 10 }}>
+            <Text style={{ color: '#92400e' }}>🔇 To hear {name} speak, install the latest version of the app.</Text>
+            <Text style={{ color: C.navy, fontWeight: '800', marginTop: 4 }}>Download it now ›</Text>
+          </Pressable>
         )}
 
         {msgs.map((m, i) => (

@@ -34,6 +34,7 @@ export default function StudentAppPage() {
   const [link, setLink] = useState('');
   const [apk, setApk] = useState('');
   const [ver, setVer] = useState('');
+  const [build, setBuild] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -46,6 +47,7 @@ export default function StudentAppPage() {
     setLink((l) => l || d.settings.downloadUrl || '');
     setApk((v) => v || d.settings.apkUrl || '');
     setVer((v) => v || d.settings.latestVersion || '');
+    setBuild((v) => v || d.settings.latestBuild || '');
   }, [apiCall, classId]);
   useEffect(() => { setPicked([]); load().catch((e) => setError(e.message)); }, [load]);
 
@@ -63,7 +65,7 @@ export default function StudentAppPage() {
   const saveLink = async () => {
     setError('');
     try {
-      await apiCall('/api/admin/app/settings', { method: 'PUT', body: { downloadUrl: link.trim(), apkUrl: apk.trim(), latestVersion: ver.trim() } });
+      await apiCall('/api/admin/app/settings', { method: 'PUT', body: { downloadUrl: link.trim(), apkUrl: apk.trim(), latestVersion: ver.trim(), latestBuild: String(build).trim() } });
       setNotice('✅ App download settings saved.'); await load();
     } catch (e) { setError(e.message); }
   };
@@ -180,10 +182,12 @@ export default function StudentAppPage() {
                 <span>Latest app version <small>(phones with an older version show “New version available”)</small></span>
                 <input className="form-input" style={{ maxWidth: 140 }} placeholder="e.g. 1.0.0" value={ver}
                   onChange={(e) => setVer(e.target.value)} aria-label="Latest app version" />
+                <input className="form-input" style={{ maxWidth: 140, marginLeft: 8 }} placeholder="Build no. e.g. 3" value={build}
+                  onChange={(e) => setBuild(e.target.value)} aria-label="Newest build number" title="Shown on the Expo build page. Phones with an older build see 'New version available'." />
               </label>
             </div>
             <button className="btn btn-primary btn-sm" style={{ marginTop: 10 }}
-              disabled={link === (data.settings.downloadUrl || '') && apk === (data.settings.apkUrl || '') && ver === (data.settings.latestVersion || '')}
+              disabled={link === (data.settings.downloadUrl || '') && apk === (data.settings.apkUrl || '') && ver === (data.settings.latestVersion || '') && String(build) === String(data.settings.latestBuild || '')}
               onClick={saveLink}>Save</button>
             {!data.settings.downloadUrl && <p className="an-muted" style={{ marginBottom: 0 }}>Link for parents not set yet: slips are printed without the QR code.</p>}
           </div>

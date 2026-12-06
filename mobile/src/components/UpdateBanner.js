@@ -18,17 +18,21 @@ export function isNewer(latest, current) {
 export default function UpdateBanner() {
   const [latest, setLatest] = useState(null);
   const current = Application.nativeApplicationVersion;
+  const build = parseInt(Application.nativeBuildVersion, 10) || 0;
 
   useEffect(() => {
     if (Platform.OS === 'web' || !current) return;
-    api('/version').then((d) => { if (d.latestVersion && isNewer(d.latestVersion, current)) setLatest(d.latestVersion); }).catch(() => {});
-  }, [current]);
+    api('/version').then((d) => {
+      if (d.latestVersion && isNewer(d.latestVersion, current)) setLatest(d.latestVersion);
+      else if (d.latestBuild && build && d.latestBuild > build) setLatest('with the latest features'); // same version number, newer build
+    }).catch(() => {});
+  }, [current, build]);
 
   if (!latest) return null;
   return (
     <Pressable onPress={() => Linking.openURL(`${getServer()}/app`)} accessibilityRole="button">
       <Card style={{ backgroundColor: C.amberBg, borderColor: '#f59e0b', paddingVertical: 12 }}>
-        <Text style={{ color: '#92400e', fontWeight: '800' }}>⬆ New version {latest} available</Text>
+        <Text style={{ color: '#92400e', fontWeight: '800' }}>⬆ New app version {latest} available</Text>
         <Text style={{ color: '#92400e', marginTop: 3 }}>Tap to download it. You'll stay signed in.</Text>
       </Card>
     </Pressable>

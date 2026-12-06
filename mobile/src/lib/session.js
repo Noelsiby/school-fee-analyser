@@ -53,11 +53,13 @@ export function SessionProvider({ children }) {
           if (!getServer() && builtServer()) await setServer(builtServer());
           setToken(s.token);
           setSession(s);
-          try {
-            const me = await api('/me');
+          // Open the app at once from the saved login; refresh the list of children in the background
+          // (a sleeping server can take a minute to wake, and the app must not freeze meanwhile).
+          setReady(true);
+          api('/me').then(async (me) => {
             const childId = me.children.some((c) => c.id === s.childId) ? s.childId : me.children[0]?.id ?? null;
             await save({ ...s, phone: me.phone, children: me.children, childId });
-          } catch { /* offline: keep the saved list */ }
+          }).catch(() => { /* offline or slow: keep the saved list */ });
         }
       } finally {
         setReady(true);

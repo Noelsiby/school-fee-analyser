@@ -86,13 +86,17 @@ export const setSignedOutHandler = (fn) => { onSignedOut = fn; };
 export async function api(path, { method = 'GET', body } = {}) {
   let res;
   try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 30000); // a sleeping server can be slow; never wait forever
     res = await fetch(`${server}/api/app${path}`, {
+      signal: ctl.signal,
       method,
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
+    clearTimeout(timer);
   } catch {
-    throw new Error('No internet connection. Please check and try again.');
+    throw new Error('Could not reach the school. Please check your internet and try again.');
   }
   let data = {};
   try { data = await res.json(); } catch { /* empty */ }

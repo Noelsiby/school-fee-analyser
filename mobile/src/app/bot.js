@@ -1,6 +1,6 @@
 // The study helper ("Bob" by default): a child asks a doubt from the syllabus, gets a short answer.
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, KeyboardAvoidingView, Platform, Alert } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, KeyboardAvoidingView, Platform, Alert, Linking } from 'react-native';
 import { Stack } from 'expo-router';
 import { useLoad } from '../lib/useLoad';
 import { useSession } from '../lib/session';
@@ -8,10 +8,12 @@ import { api } from '../lib/api';
 import { C } from '../lib/theme';
 import { Card, Muted, Loading, ErrorBox } from '../components/ui';
 import BotAvatar from '../components/BotAvatar';
+import { getItem, setItem } from '../lib/storage';
 
 // Read-aloud uses the phone's own free voice. Missing in older builds → the button simply hides.
 let Speech = null;
 try { Speech = require('expo-speech'); } catch { Speech = null; }
+const speakable = (t) => String(t).replace(/[*_#`>~|]/g, ' ').replace(/\s+/g, ' ').trim(); // no symbols read out
 const VOICE = { English: 'en-IN', Telugu: 'te-IN', Hindi: 'hi-IN', Tamil: 'ta-IN', Kannada: 'kn-IN', Malayalam: 'ml-IN' };
 
 export default function Bot() {
@@ -23,10 +25,20 @@ export default function Bot() {
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState(null);
   const [speaking, setSpeaking] = useState(-1);
+  const [voiceOn, setVoiceOn] = useState(true);
+  const [noVoice, setNoVoice] = useState(false); // the phone has no voice for the chosen language
   const scroll = useRef(null);
 
   useEffect(() => { if (info?.enabled) { setLang((l) => l || info.languages[0]); setLeft(info.left); } }, [info]);
   useEffect(() => () => { try { Speech?.stop(); } catch { /* ignore */ } }, []);
+  useEffect(() => { getItem('botVoice').then((v) => { if (v === 'off') setVoiceOn(false); }).catch(() => {}); }, []);
+  // Does this phone have a voice for the chosen language? (Telugu, Tamil... may need a one-time download)
+  useEffect(() => {
+    setNoVoice(false);
+    if (!Speech?.getAvailableVoicesAsync || !lang) return;
+    const code = (VOICE[lang] || 'en-IN').slice(0, 2).toLowerCase();
+    Speech.getAvailableVoicesAsync().then((vs) => { if (vs?.length) setNoVoice(!vs.some((v) => String(v.language || '').toLowerCase().startsWith(code))); }).catch(() => {});
+  }, [lang]);
   useEffect(() => { setMsgs([]); }, [child?.id]);
 
   const name = info?.name || 'Study helper';
@@ -40,19 +52,33 @@ export default function Bot() {
     try {
       const r = await api(`/children/${child.id}/bot/ask`, { method: 'POST', body: { question, language: lang, history } });
       setLeft(r.left);
+      const at = msgs.length + 1; // the question is msgs.length, the answer comes right after it
       setMsgs((m) => [...m, { role: 'assistant', content: r.answer, subject: r.subject, inScope: r.inScope, confident: r.confident, question }]);
+      if (voiceOn && !noVoice) speakText(at, r.answer); // Bob says the answer out loud
     } catch (e) {
       setMsgs((m) => [...m, { role: 'assistant', content: e.message, error: true }]);
     } finally { setBusy(false); setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 100); }
   }, [text, busy, msgs, child, lang]);
 
-  const speak = (i, m) => {
+  const speakText = (i, text) => {
     if (!Speech) return;
     try {
-      if (speaking === i) { Speech.stop(); setSpeaking(-1); return; }
       Speech.stop(); setSpeaking(i);
-      Speech.speak(m.content, { language: VOICE[lang] || 'en-IN', rate: 0.9, onDone: () => setSpeaking(-1), onStopped: () => setSpeaking(-1), onError: () => setSpeaking(-1) });
+      Speech.speak(speakable(text), { language: VOICE[lang] || 'en-IN', rate: 0.9, onDone: () => setSpeaking(-1), onStopped: () => setSpeaking(-1), onError: () => setSpeaking(-1) });
     } catch { setSpeaking(-1); }
+  };
+  const speak = (i, m) => {
+    if (!Speech) return;
+    if (speaking === i) { try { Speech.stop(); } catch { /* ignore */ } setSpeaking(-1); return; }
+    speakText(i, m.content);
+  };
+  const toggleVoice = () => {
+    const next = !voiceOn; setVoiceOn(next); setItem('botVoice', next ? 'on' : 'off').catch(() => {});
+    if (!next) { try { Speech?.stop(); } catch { /* ignore */ } setSpeaking(-1); }
+  };
+  const installVoice = () => {
+    if (Platform.OS === 'android') Linking.sendIntent('com.android.settings.TTS_SETTINGS').catch(() => Linking.openSettings());
+    else Linking.openSettings();
   };
 
   const report = async (i, m) => {
@@ -79,7 +105,7 @@ export default function Bot() {
       <ScrollView ref={scroll} contentContainerStyle={{ padding: 16, paddingBottom: 8 }} keyboardShouldPersistTaps="handled" onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
         <Card>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-            <BotAvatar size={64} busy={busy} />
+            <BotAvatar size={64} busy={busy || speaking >= 0} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink }}>Hi {child?.name?.split(' ')[0]}! I am {name} 👋</Text>
               <Muted style={{ marginTop: 4 }}>Ask me for help with any lesson doubt. Pick your language below, then type your question.</Muted>
@@ -106,6 +132,22 @@ export default function Bot() {
             </Pressable>
           ))}
         </View>
+
+        {Speech ? (
+          <View style={{ marginBottom: 12 }}>
+            <Pressable onPress={toggleVoice} style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16, backgroundColor: voiceOn ? C.navy : '#e5e7eb' }}>
+              <Text style={{ color: voiceOn ? '#fff' : C.muted, fontWeight: '700' }}>{voiceOn ? `🔊 ${name} speaks the answer` : '🔇 Voice is off'}</Text>
+            </Pressable>
+            {voiceOn && noVoice && (
+              <View style={{ marginTop: 8, backgroundColor: '#fffbeb', borderRadius: 10, padding: 10 }}>
+                <Text style={{ color: '#92400e' }}>This phone has no {lang} voice yet, so {name} cannot speak it. Install it once (about 2 minutes), then come back.</Text>
+                <Pressable onPress={installVoice} style={{ marginTop: 6 }}><Text style={{ color: C.navy, fontWeight: '800' }}>Install the {lang} voice ›</Text></Pressable>
+              </View>
+            )}
+          </View>
+        ) : (
+          <Muted style={{ marginBottom: 12 }}>🔇 To hear {name} speak, install the latest version of the app.</Muted>
+        )}
 
         {msgs.map((m, i) => (
           <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '92%', marginBottom: 10 }}>

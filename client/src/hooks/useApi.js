@@ -35,7 +35,9 @@ export function useApi() {
     const data = await res.json();
 
     if (!res.ok) {
-      throw new Error(data.error || data.message || `Request failed (${res.status})`);
+      const err = new Error(data.error || data.message || `Request failed (${res.status})`);
+      err.status = res.status; err.data = data; // so a screen can ask "are you sure?" on a 409
+      throw err;
     }
 
     return data;

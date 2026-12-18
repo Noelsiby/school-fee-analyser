@@ -288,6 +288,9 @@ model Exam {
   attendance       ExamAttendance[]
 
   isPublished Boolean   @default(false)
+
+  // Subjects the admin removed from this exam on purpose: not added back automatically.
+  skippedSubjectIds Int[] @default([])
   publishedAt DateTime?
 
   createdAt DateTime @default(now())

@@ -769,6 +769,18 @@ exports.getExams = async (req, res) => {
       },
       orderBy: { createdAt: 'desc' },
     });
+    // Subjects in an exam that no teacher is assigned to: their marks can't be entered by anyone
+    const assigned = new Set((await prisma.teacherSubjectAssignment.findMany({ select: { subjectId: true } })).map((a) => a.subjectId));
+    for (const e of exams) {
+      const bySubject = new Map();
+      for (const c of e.subjectConfigs) {
+        if (assigned.has(c.subjectId)) continue;
+        const list = bySubject.get(c.subject.name) || [];
+        list.push(c.subject.classId);
+        bySubject.set(c.subject.name, list);
+      }
+      e.noTeacher = [...bySubject.entries()].map(([subject, classIds]) => ({ subject, classes: classIds.length }));
+    }
     res.json({ exams });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1068,6 +1080,11 @@ exports.adminUpdateMaxMarks = async (req, res) => {
     // Upsert configs (no status check — Admin can update at any time)
     const upserts = await buildConfigUpserts(examId, configs);
     await prisma.$transaction(upserts);
+    // Subjects saved here are in the exam again (they may have been taken out earlier)
+    const savedIds = configs.map((c) => Number(c.subjectId));
+    if ((exam.skippedSubjectIds || []).some((id) => savedIds.includes(id))) {
+      await prisma.exam.update({ where: { id: examId }, data: { skippedSubjectIds: exam.skippedSubjectIds.filter((id) => !savedIds.includes(id)) } });
+    }
 
     // Marks already entered follow the new parts (old single marks become Main, totals recomputed).
     const saved = await prisma.examSubjectConfig.findMany({ where: { examId } });
@@ -1116,6 +1133,94 @@ exports.configExamSubjects = async (req, res) => {
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
   }
+};
+
+/**
+ * GET /api/admin/exams/:id/subjects — every subject of the exam's classes: is it in this exam,
+ * its max marks, who teaches it, and how many marks are already entered.
+ */
+exports.examSubjectsOverview = async (req, res) => {
+  const examId = Number(req.params.id);
+  try {
+    const exam = await prisma.exam.findUnique({
+      where: { id: examId },
+      include: {
+        class: { select: { id: true, name: true } },
+        enrollments: { include: { class: { select: { id: true, name: true } } } },
+        subjectConfigs: true,
+      },
+    });
+    if (!exam) return res.status(404).json({ error: 'Exam not found.' });
+    const classes = exam.examType === 'INTERNAL_EXAM'
+      ? exam.enrollments.map((e) => ({ id: e.class.id, name: e.class.name, locked: !!e.isLocked }))
+      : (exam.class ? [{ id: exam.class.id, name: exam.class.name, locked: exam.status === 'Closed' || exam.isLocked }] : []);
+    const classIds = classes.map((c) => c.id);
+    const [subjects, assignments, markCounts] = await Promise.all([
+      prisma.subject.findMany({ where: { classId: { in: classIds } }, orderBy: { name: 'asc' } }),
+      prisma.teacherSubjectAssignment.findMany({ where: { classId: { in: classIds } }, include: { teacher: { select: { name: true } } } }),
+      prisma.mark.groupBy({ by: ['subjectId'], where: { examId }, _count: { _all: true } }),
+    ]);
+    const cfg = new Map(exam.subjectConfigs.map((c) => [c.subjectId, c]));
+    const marksBy = new Map(markCounts.map((m) => [m.subjectId, m._count._all]));
+    res.json({
+      status: exam.status,
+      classes: classes.sort(byClassName).map((c) => ({
+        classId: c.id, className: c.name, locked: c.locked,
+        subjects: subjects.filter((s) => s.classId === c.id).map((s) => ({
+          id: s.id, name: s.name, components: s.components,
+          inExam: cfg.has(s.id),
+          config: cfg.has(s.id) ? { maxMarks: cfg.get(s.id).maxMarks, componentMaxMarks: cfg.get(s.id).componentMaxMarks } : null,
+          teachers: assignments.filter((a) => a.subjectId === s.id).map((a) => a.teacher.name),
+          marks: marksBy.get(s.id) || 0,
+        })),
+      })),
+    });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+};
+
+/**
+ * DELETE /api/admin/exams/:id/subjects/:subjectId — take one subject out of this exam only (the
+ * subject stays in the class). If marks are already entered it needs ?force=1; those marks go too,
+ * and are kept in the audit log. A finalized class must be sent back first.
+ */
+exports.removeExamSubject = async (req, res) => {
+  const examId = Number(req.params.id), subjectId = Number(req.params.subjectId);
+  const force = req.query.force === '1';
+  try {
+    const [exam, subject] = await Promise.all([
+      prisma.exam.findUnique({ where: { id: examId }, include: { enrollments: true, subjectConfigs: true } }),
+      prisma.subject.findUnique({ where: { id: subjectId }, include: { class: { select: { name: true } } } }),
+    ]);
+    if (!exam || !subject) return res.status(404).json({ error: 'Exam or subject not found.' });
+    if (!exam.subjectConfigs.some((c) => c.subjectId === subjectId)) return res.status(404).json({ error: 'This subject is not in the exam.' });
+    if (exam.subjectConfigs.length <= 1) return res.status(400).json({ error: 'An exam needs at least one subject.' });
+
+    const locked = exam.examType === 'INTERNAL_EXAM'
+      ? exam.enrollments.some((e) => e.classId === subject.classId && e.isLocked)
+      : (exam.status === 'Closed' || exam.isLocked);
+    if (locked) return res.status(409).json({ error: `${subject.class.name} is already finalized for this exam. Send it back to the teacher first.` });
+
+    const marks = await prisma.mark.findMany({ where: { examId, subjectId } });
+    if (marks.length && !force) {
+      return res.status(409).json({ error: `${marks.length} mark(s) are already entered for ${subject.name}.`, marks: marks.length, needsForce: true });
+    }
+    await prisma.$transaction([
+      prisma.mark.deleteMany({ where: { examId, subjectId } }),
+      prisma.examSubjectConfig.deleteMany({ where: { examId, subjectId } }),
+      prisma.exam.update({ where: { id: examId }, data: { skippedSubjectIds: [...new Set([...(exam.skippedSubjectIds || []), subjectId])] } }),
+    ]);
+    if (marks.length) {
+      await prisma.auditLog.create({
+        data: {
+          tableName: 'marks', recordId: `exam:${examId}:subject:${subjectId}`, action: 'DELETE', changedById: req.user.userId,
+          oldValue: { exam: exam.name, subject: subject.name, class: subject.class.name, marks: marks.map((m) => ({ studentId: m.studentId, marksObtained: m.marksObtained, isAbsent: m.isAbsent, componentMarks: m.componentMarks })) },
+          newValue: Prisma.DbNull,
+        },
+      }).catch((e) => console.error('[exam-subject] audit', e.message));
+    }
+    await refreshStaleSnapshots(prisma, { classIds: [subject.classId] }).catch((e) => console.error('[exam-subject] snapshot', e.message));
+    res.json({ message: `${subject.name} removed from ${exam.name}.`, removedMarks: marks.length });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 };
 
 exports.publishExam = async (req, res) => {

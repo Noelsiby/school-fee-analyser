@@ -14,11 +14,19 @@ exports.getExams = async (req, res) => {
       include: { class: true, subject: true }
     });
 
-    if (assignments.length === 0) {
+    // Safety net: a subject nobody is assigned to would otherwise reach no one.
+    // Its class teacher gets it, so the marks can still be entered.
+    const ownClasses = await prisma.class.findMany({
+      where: { classTeacherId: teacherId },
+      select: { id: true, subjects: { where: { teacherAssignments: { none: {} } }, select: { id: true } } },
+    });
+    const orphanIds = new Set(ownClasses.flatMap(c => c.subjects.map(sb => sb.id)));
+
+    if (assignments.length === 0 && orphanIds.size === 0) {
       return res.json({ exams: [] });
     }
 
-    const classIds = [...new Set(assignments.map(a => a.classId))];
+    const classIds = [...new Set([...assignments.map(a => a.classId), ...ownClasses.filter(c => c.subjects.length).map(c => c.id)])];
 
     const exams = await prisma.exam.findMany({
       where: {
@@ -47,7 +55,9 @@ exports.getExams = async (req, res) => {
         if (!classIds.includes(tClassId)) continue;
         const teacherClassAssignments = assignments.filter(a => a.classId === tClassId);
         const assignedSubjectIds = new Set(teacherClassAssignments.map(a => a.subjectId));
-        const examConfiguredSubjects = exam.subjectConfigs.filter(c => assignedSubjectIds.has(c.subjectId));
+        const examConfiguredSubjects = exam.subjectConfigs
+          .filter(c => assignedSubjectIds.has(c.subjectId) || (orphanIds.has(c.subjectId) && c.subject.classId === tClassId))
+          .map(c => (assignedSubjectIds.has(c.subjectId) ? c : { ...c, noTeacherAssigned: true }));
 
         if (examConfiguredSubjects.length > 0) {
           relevantExams.push({

@@ -67,6 +67,7 @@ router.post  ('/exams/:id/subject-config',   ctrl.configExamSubjects);
 router.put   ('/exams/:id/max-marks',        ctrl.adminUpdateMaxMarks);
 router.get   ('/exams/:id/subjects',         ctrl.examSubjectsOverview);
 router.delete('/exams/:id/subjects/:subjectId', ctrl.removeExamSubject);
+router.post('/exams/:id/subjects/remove-everywhere', ctrl.removeExamSubjectEverywhere);
 router.post  ('/exams/:id/classes',          ctrl.addExamClass);
 router.delete('/exams/:id/classes/:classId', ctrl.removeExamClass);
 router.put   ('/exams/:id/publish',          ctrl.publishExam);

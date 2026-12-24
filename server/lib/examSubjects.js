@@ -79,4 +79,13 @@ async function addMissingExamSubjects(prisma, scope = {}) {
   return added;
 }
 
-module.exports = { addMissingExamSubjects, usualMaxMarks };
+// A subject nobody teaches and nobody entered marks for was not examined, so it must not
+// hold up the class teacher's finalize step. Returns the Set of such subject ids.
+function notConductedIds(configs, assignedSubjectIds, marks) {
+  const withMarks = new Set(marks.map((m) => m.subjectId));
+  return new Set(configs
+    .map((c) => c.subjectId)
+    .filter((id) => !assignedSubjectIds.has(id) && !withMarks.has(id)));
+}
+
+module.exports = { addMissingExamSubjects, usualMaxMarks, notConductedIds };

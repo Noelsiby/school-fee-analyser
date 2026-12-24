@@ -330,6 +330,31 @@ export default function ExamsPage() {
     }
   };
 
+  // Same subject, every class of this exam, in one click
+  const handleRemoveEverywhere = async (name, n) => {
+    if (!selectedExam) return;
+    if (!window.confirm(`Remove ${name} from this exam in all ${n} classes?\n\nIt stays in the classes and can be added back any time.`)) return;
+    setEditActionLoading(true); setEditActionError('');
+    try {
+      let r;
+      try {
+        r = await apiCall(`/api/admin/exams/${selectedExam.id}/subjects/remove-everywhere`, { method: 'POST', body: { name } });
+      } catch (err) {
+        if (!err.data?.needsForce) throw err;
+        if (!window.confirm(`${err.data.marks} mark(s) are already entered for ${name}.\n\nRemoving it will DELETE those marks. Continue?`)) return;
+        r = await apiCall(`/api/admin/exams/${selectedExam.id}/subjects/remove-everywhere`, { method: 'POST', body: { name, force: true } });
+      }
+      await loadOverview(selectedExam.id);
+      const note = r.skipped?.length ? ` (skipped, already finalized: ${r.skipped.map(x => x.class).join(', ')})` : '';
+      setConfigSuccess([`${name} removed from ${r.removed.length} class(es)${note}`]); setTimeout(() => setConfigSuccess([]), 6000);
+      loadData();
+    } catch (err) {
+      setEditActionError(err.message);
+    } finally {
+      setEditActionLoading(false);
+    }
+  };
+
   const handleAddSubject = async (sub) => {
     if (!selectedExam) return;
     setEditActionLoading(true); setEditActionError('');
@@ -691,6 +716,27 @@ export default function ExamsPage() {
                             setValues={setEditMaxMarks}
                           />
                         )}
+                        {(() => {
+                          const byName = {};
+                          editOverview.classes.forEach(c => c.subjects.forEach(x => {
+                            if (!x.inExam) return;
+                            const k = x.name.trim().toLowerCase();
+                            (byName[k] = byName[k] || { name: x.name, n: 0 }).n += 1;
+                          }));
+                          const multi = Object.values(byName).filter(x => x.n > 1);
+                          if (!multi.length) return null;
+                          return (
+                            <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '8px 10px', marginBottom: 12, background: '#fff' }}>
+                              <p style={{ fontWeight: 600, fontSize: '0.82rem', marginBottom: 6 }}>🗑 Remove a subject from every class at once</p>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                {multi.map(x => (
+                                  <button key={x.name} type="button" className="btn btn-ghost btn-sm" disabled={editActionLoading}
+                                    onClick={() => handleRemoveEverywhere(x.name, x.n)}>{x.name} · {x.n} classes ✕</button>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
                         {editOverview.classes.map(cls => {
                           const singleClass = selectedExam.examType === 'CLASS_EXAM';
                           return (

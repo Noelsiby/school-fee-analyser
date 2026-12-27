@@ -7,6 +7,7 @@ import './admin.css';
 import './ExamResults.css';
 import schoolLogo from '../../assets/school-logo.png';
 import EditStudentMarks from './EditStudentMarks';
+import { printMarkSheet, downloadMarkSheet } from '../../components/report/printMarkSheet';
 import { SCHOOL, logoSrc } from '../../utils/school';
 
 // LKG, UKG, Class 1, Class 1A, Class 2 … in school order
@@ -56,6 +57,7 @@ export default function ExamResultsPage() {
   const [view, setView] = useState(searchParams.get('class') || '');   // class id on screen, or 'all'
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState('roll');
+  const [making, setMaking] = useState(false);   // mark sheet PDF being prepared
   // Paper direction for printing: '' = pick automatically, else what the admin chose last
   const [paperChoice, setPaperChoice] = useState(() => localStorage.getItem('resultsPaper') || '');
 
@@ -214,6 +216,25 @@ export default function ExamResultsPage() {
     const p = new URLSearchParams(searchParams); p.set('class', String(v)); setSearchParams(p, { replace: true });
   };
 
+  // Rows in the order chosen on screen
+  const ordered = (rows) => [...rows].sort((a, b) => {
+    if (sortBy === 'rank') return (b.percentage ?? -1) - (a.percentage ?? -1);
+    if (sortBy === 'name') return a.student.name.localeCompare(b.student.name);
+    return (Number(a.student.rollNumber) || 0) - (Number(b.student.rollNumber) || 0);
+  });
+  const finalized = shown.filter(c => c.status === 'Finalized');
+  const makeSheet = async (action) => {
+    setMaking(true);
+    try {
+      const classes = finalized.map(c => {
+        const { rankOf } = classStats(c, passMark);
+        return { ...c, results: ordered(c.results).map(r => ({ ...r, rank: rankOf.get(r.student.id) })) };
+      });
+      await action({ exam, classes, paper, passMark });
+    } catch (e) { window.alert(`Could not make the mark sheet: ${e.message}`); }
+    finally { setMaking(false); }
+  };
+
   return (
     <div className="admin-page er-page">
       {/* Print-only header */}
@@ -325,8 +346,12 @@ export default function ExamResultsPage() {
               <option value="landscape">Horizontal (landscape)</option>
             </select>
           </label>
-          <button className="btn btn-ghost" onClick={() => window.print()} title={current ? `Prints ${current.className}. Pick “All classes” to print every class.` : 'Prints every class'}>
-            🖨️ Print
+          <button className="btn btn-ghost" disabled={making || !finalized.length} onClick={() => makeSheet(printMarkSheet)}
+            title={current ? `Prints ${current.className}. Pick “All classes” to print every class.` : 'Prints every finalized class'}>
+            {making ? <span className="spinner spinner-dark" /> : '🖨️ Print'}
+          </button>
+          <button className="btn btn-ghost" disabled={making || !finalized.length} onClick={() => makeSheet(downloadMarkSheet)} title="Save the mark sheet as a PDF">
+            ⬇️ PDF
           </button>
           {exam.isLocked && (
             <button className="btn btn-ghost er-btn-quiet" onClick={() => setUnlockModal(true)} title="Open the whole exam again for every class">
@@ -374,13 +399,7 @@ export default function ExamResultsPage() {
       {shown.map((cls) => {
         const st = cls.status === 'Finalized' ? classStats(cls, passMark) : null;
         const q = (view === 'all' ? '' : query).trim().toLowerCase();
-        const rows = cls.results
-          .filter(r => !q || r.student.name.toLowerCase().includes(q) || String(r.student.rollNumber) === q)
-          .sort((a, b) => {
-            if (sortBy === 'rank') return (b.percentage ?? -1) - (a.percentage ?? -1);
-            if (sortBy === 'name') return a.student.name.localeCompare(b.student.name);
-            return (Number(a.student.rollNumber) || 0) - (Number(b.student.rollNumber) || 0);
-          });
+        const rows = ordered(cls.results.filter(r => !q || r.student.name.toLowerCase().includes(q) || String(r.student.rollNumber) === q));
         return (
           <section key={cls.classId} className="er-class print-section">
             <div className="er-class-head">

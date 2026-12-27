@@ -3,12 +3,11 @@
  * A PDF has its own fixed margins, so nothing gets cut by the browser's print settings:
  * a student's row never splits, and the headings repeat on every page.
  *
- * Horizontal: subjects with parts get one small column per part (M, R, W, D, Total) — one line per student.
- * Vertical:   one column per subject, with the parts in small print under the mark.
+ * Subjects with parts always get one labeled column per part (M, R, W, D, Total), in both directions.
  *
  * Large text (the default) spreads many subjects over two or more sheets so the marks are easy to
- * read; Name and Total repeat on each sheet. Small text keeps all subjects on one sheet.
- * Rows stretch to use the whole page.
+ * read; Name and Total repeat on each sheet. Small text uses as few sheets as stay readable
+ * (one horizontal, two vertical for a big exam). Rows stretch to use the whole page.
  */
 import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer';
 import schoolLogo from '../../assets/school-logo-report.jpg';
@@ -62,10 +61,10 @@ const weightOf = (x, split) => columns(x, split).reduce((n, c) => n + c.weight, 
 
 /** Share a class's subjects between as many sheets as large text needs (evenly, in order). */
 function sheetsFor(subjects, split, landscape, large) {
-  if (!large) return [subjects];
-  const room = split ? 26 : landscape ? 12 : 9; // most column units one large-text sheet holds
+  // Most column units one sheet holds and stays readable
+  const room = large ? (split ? (landscape ? 26 : 17) : landscape ? 12 : 9) : split ? (landscape ? 46 : 24) : Infinity;
   const total = subjects.reduce((n, x) => n + weightOf(x, split), 0);
-  const count = Math.ceil(total / room);
+  const count = Math.max(1, Math.ceil(total / room));
   const sheets = Array.from({ length: count }, () => []);
   let done = 0;
   subjects.forEach((x) => {
@@ -79,11 +78,12 @@ function sheetsFor(subjects, split, landscape, large) {
 function ClassPage({ cls, subjects, sheet, sheetCount, exam, landscape, large, passMark, generatedOn }) {
   const size = landscape ? [A4[1], A4[0]] : A4;
   const width = size[0] - SIDE * 2 - 1;
-  const anyParts = cls.subjects.some((x) => x.componentMaxMarks);
-  const split = landscape && anyParts; // parts side by side
+  const split = cls.subjects.some((x) => x.componentMaxMarks);
 
-  const fixed = large ? { rank: 24, roll: 26, total: 32, pct: 40, grade: 24 } : { rank: 20, roll: 22, total: 28, pct: 36, grade: 22 };
-  const nameW = large ? (landscape ? 158 : 146) : (landscape ? 130 : subjects.length > 10 ? 120 : 140);
+  const fixed = large
+    ? (landscape ? { rank: 24, roll: 26, total: 32, pct: 40, grade: 24 } : { rank: 22, roll: 24, total: 30, pct: 36, grade: 22 })
+    : { rank: 20, roll: 22, total: 28, pct: 36, grade: 22 };
+  const nameW = large ? (landscape ? 158 : split ? 134 : 146) : landscape ? 130 : split ? 112 : subjects.length > 10 ? 120 : 140;
   const marksW = width - nameW - Object.values(fixed).reduce((a, b) => a + b, 0);
   const colsOf = (x) => columns(x, split);
   const unit = marksW / subjects.reduce((n, x) => n + weightOf(x, split), 0);
@@ -96,7 +96,7 @@ function ClassPage({ cls, subjects, sheet, sheetCount, exam, landscape, large, p
   const nameFs = large ? 9 : 7.5;
   // Rows share the free height of the page
   const free = size[1] - MARGIN * 2 - 14 - 126; // page less footer, school header, class line and headings
-  const least = !split && anyParts ? (large ? 22 : 19) : large ? 14.5 : 13;
+  const least = large ? 14.5 : 13;
   const perPage = Math.min(cls.results.length || 1, Math.floor(free / least));
   const rowH = Math.min(large ? 26 : 19, Math.floor((free / perPage) * 10) / 10);
   const failed = (mark, max) => typeof mark === 'number' && max > 0 && Math.round((mark / max) * 100) < passMark;
@@ -117,7 +117,7 @@ function ClassPage({ cls, subjects, sheet, sheetCount, exam, landscape, large, p
         </View>
         <View style={s.classLine}>
           <Text style={s.className}>{cls.className}</Text>
-          <Text style={s.small}>{cls.results.length} students{sheetCount > 1 ? ` · Sheet ${sheet} of ${sheetCount} for this class` : ` · ${subjects.length} subjects`}{split ? '   |   M = Main, R = Reading, W = Writing, D = Dictation' : anyParts ? '   |   Small print: Main · parts' : ''}</Text>
+          <Text style={s.small}>{cls.results.length} students{sheetCount > 1 ? ` · Sheet ${sheet} of ${sheetCount} for this class` : ` · ${subjects.length} subjects`}{split ? '   |   M = Main, R = Reading, W = Writing, D = Dictation' : ''}</Text>
         </View>
         <View style={[s.row, { borderTopWidth: 0.7, minHeight: 30 }]}>
           <Cell w={fixed.rank} head bold size={large ? 7.5 : 6.5}>Rank</Cell>
@@ -173,10 +173,7 @@ function ClassPage({ cls, subjects, sheet, sheetCount, exam, landscape, large, p
               const bad = failed(mark, x.maxMarks);
               return (
                 <View key={x.id} style={[s.cell, { width: w }, split ? { backgroundColor: '#f3f4f6' } : null]}>
-                  <Text style={{ fontSize: fs, fontFamily: bad || split || parts ? BOLD : 'Helvetica', textDecoration: bad ? 'underline' : 'none' }}>{show(mark)}</Text>
-                  {!split && parts && mark !== 'AB' && (
-                    <Text style={{ fontSize: Math.max(3.8, Math.min(large ? 8 : 6, w / 4.6)), marginTop: 1 }}>{partKeys(parts).map((k) => parts[k] ?? '–').join('·')}</Text>
-                  )}
+                  <Text style={{ fontSize: fs, fontFamily: bad || split ? BOLD : 'Helvetica', textDecoration: bad ? 'underline' : 'none' }}>{show(mark)}</Text>
                 </View>
               );
             });
@@ -203,7 +200,7 @@ export default function MarkSheetDocument({ exam, classes, paper, passMark, text
   return (
     <Document title={`${exam.name} — Results`} author={SCHOOL.name}>
       {classes.flatMap((cls) => {
-        const split = landscape && cls.subjects.some((x) => x.componentMaxMarks);
+        const split = cls.subjects.some((x) => x.componentMaxMarks);
         const sheets = sheetsFor(cls.subjects, split, landscape, large);
         return sheets.map((subjects, i) => (
           <ClassPage key={`${cls.classId}-${i}`} cls={cls} subjects={subjects} sheet={i + 1} sheetCount={sheets.length}

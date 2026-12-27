@@ -114,9 +114,26 @@ export default function ExamResultsPage() {
         @media print {
           /* Hide all UI chrome */
           .sidebar, .navbar, nav, .detail-breadcrumb, .page-header,
-          .export-buttons, .alert-warning, .unlock-btn, .modal-overlay, .no-print {
+          .export-buttons, .alert-warning, .unlock-btn, .modal-overlay, .no-print,
+          .admin-sidebar, .sh-sidebar, .sh-backdrop, .top-navbar {
             display: none !important;
           }
+
+          /* Let the page grow across sheets instead of being clipped to one screen */
+          html, body, #root, .admin-shell, .admin-main {
+            display: block !important;
+            height: auto !important;
+            min-height: 0 !important;
+            overflow: visible !important;
+            background: white !important;
+          }
+
+          /* A long class table may run onto the next sheet (no blank first page) */
+          .print-section {
+            page-break-inside: auto !important;
+          }
+          thead { display: table-header-group; }
+          tr { page-break-inside: avoid; }
 
           /* Full width for print */
           .admin-page {
@@ -156,14 +173,19 @@ export default function ExamResultsPage() {
             border: 1px solid #aaa !important;
             word-break: break-word !important;
           }
-
-          /* Class sections page breaks */
-          .print-section {
-            page-break-before: always !important;
+          table div {
+            white-space: normal !important;
+            font-size: 7px !important;
           }
 
-          .print-section:first-child {
+          /* Class sections page breaks */
+          /* Each class starts on a new sheet, but the first one starts on sheet 1 */
+          .print-section {
             page-break-before: avoid !important;
+          }
+
+          .print-section + .print-section {
+            page-break-before: always !important;
           }
 
           h2 {

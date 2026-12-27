@@ -5,7 +5,7 @@ import { SCHOOL, logoSrc, pdfBrand } from '../../utils/school';
 
 /*
  * Progress report PDF: one page per student, on any paper size in PAPER_SIZES.
- * The layout is designed for A4 and scaled to fit the chosen paper.
+ * The layout is designed for A4 and scaled to fit the chosen paper, so each card stays on one page.
  * `report` is the response of GET /api/students/reports/exams/:examId/classes/:classId?photos=1
  */
 
@@ -139,16 +139,29 @@ const UNSCALED = new Set(['flex', 'opacity']);
 const scaleStyle = (style, k) =>
   Object.fromEntries(Object.entries(style).map(([key, v]) => [key, typeof v === 'number' && !UNSCALED.has(key) ? v * k : v]));
 
+/**
+ * About how tall one student's card is, in A4 points. Longer than an A4 page (842) when there are
+ * many subjects, long subject names or many earlier exams; the card is then scaled down to fit.
+ * Measured from the layout, with a little to spare.
+ */
+function cardHeight(subjects, result) {
+  const exams = result?.history?.length || 0;
+  const historyLines = Math.max(0, Math.ceil(exams / 5) - 1); // the PROGRESS line wrapping
+  const longNames = subjects.filter((x) => x.name.length > 13).length; // these take a second line
+  const rows = subjects.length <= ROOMY ? 866 : 660 + 22.5 * subjects.length;
+  return Math.max(A4_H, rows + 14 * longNames + 10 * historyLines);
+}
+
 const stylesCache = {};
-/** Styles for a paper size: the A4 design scaled so it fits the page. */
-function stylesFor(paper, subjectCount = 0) {
+/** Styles for a paper size: the A4 design scaled so the whole card fits one page of it. */
+function stylesFor(paper, subjectCount = 0, need = A4_H) {
   const fit = subjectCount > ROOMY + 3 ? 'tighter' : subjectCount > ROOMY ? 'tight' : 'normal';
-  const key = `${paper}:${fit}`;
+  const key = `${paper}:${fit}:${Math.round(need)}`;
   if (!stylesCache[key]) {
     const extra = fit === 'tighter' ? TIGHTER : fit === 'tight' ? TIGHT : {};
     const base = Object.fromEntries(Object.entries(BASE).map(([name, st]) => [name, { ...st, ...extra[name] }]));
     const [w, h] = (PAPER_SIZES[paper] || PAPER_SIZES.A4).size;
-    const k = Math.min(w / A4_W, h / A4_H);
+    const k = Math.min(w / A4_W, h / need);
     const wmW = 330 * k, wmH = SCHOOL.logo ? wmW : wmW * (466 / 420); // the built-in watermark image is 420×466; an uploaded logo is fitted into a square
     stylesCache[key] = {
       size: [w, h],
@@ -235,7 +248,7 @@ function Attendance({ s, result }) {
 }
 
 function StudentPage({ report, result, generatedOn, paper }) {
-  const { s, size } = stylesFor(paper, report.subjects.length);
+  const { s, size } = stylesFor(paper, report.subjects.length, cardHeight(report.subjects, result));
   const st = result.student;
   return (
     <Page size={size} style={s.page}>

@@ -8,6 +8,7 @@ import './ExamResults.css';
 import schoolLogo from '../../assets/school-logo.png';
 import EditStudentMarks from './EditStudentMarks';
 import { printMarkSheet, downloadMarkSheet } from '../../components/report/printMarkSheet';
+import { usePaper } from '../../components/report/PaperPicker';
 import { SCHOOL, logoSrc } from '../../utils/school';
 
 // LKG, UKG, Class 1, Class 1A, Class 2 … in school order
@@ -57,7 +58,8 @@ export default function ExamResultsPage() {
   const [view, setView] = useState(searchParams.get('class') || '');   // class id on screen, or 'all'
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState('roll');
-  const [textSize, setTextSize] = useState(() => localStorage.getItem('resultsText') || 'large');
+  const [sheets, setSheets] = useState(() => localStorage.getItem('resultsSheets') || 'one'); // mark sheet: all on one, or bigger text
+  const [paperSize, setPaperSize] = usePaper();
   const [making, setMaking] = useState(false);   // mark sheet PDF being prepared
   // Paper direction for printing: '' = pick automatically, else what the admin chose last
   const [paperChoice, setPaperChoice] = useState(() => localStorage.getItem('resultsPaper') || '');
@@ -196,7 +198,9 @@ export default function ExamResultsPage() {
   // Many subjects, or Reading/Writing/Dictation parts, need the wider (horizontal) page
   const mostSubjects = Math.max(0, ...shown.map(c => c.subjects?.length || 0));
   const hasParts = shown.some(c => c.subjects?.some(sub => sub.componentMaxMarks));
-  const paper = paperChoice || (mostSubjects > 9 || hasParts ? 'landscape' : 'portrait');
+  // R/W/D columns for every subject only fit across one sheet when it is horizontal
+  const mustBeWide = sheets === 'one' && hasParts;
+  const paper = mustBeWide ? 'landscape' : paperChoice || (mostSubjects > 9 || hasParts ? 'landscape' : 'portrait');
   const wide = paper === 'landscape';
   const fontPx = mostSubjects > 13 ? 7.5 : mostSubjects > 10 ? 8.5 : wide ? 9.5 : 10;
   // Column widths are fixed shares of the page, so the table can never run off either edge
@@ -231,7 +235,7 @@ export default function ExamResultsPage() {
         const { rankOf } = classStats(c, passMark);
         return { ...c, results: ordered(c.results).map(r => ({ ...r, rank: rankOf.get(r.student.id) })) };
       });
-      await action({ exam, classes, paper, passMark, textSize });
+      await action({ exam, classes, paper, paperSize: paperSize === 'A5' ? 'A4' : paperSize, passMark, sheets });
     } catch (e) { window.alert(`Could not make the mark sheet: ${e.message}`); }
     finally { setMaking(false); }
   };
@@ -259,7 +263,7 @@ export default function ExamResultsPage() {
             padding: 0 4mm !important; }
 
           /* A4, vertical or horizontal as chosen next to the Print button */
-          @page { size: A4 ${paper}; margin: ${wide ? '8mm 12mm' : '10mm 12mm'}; }
+          @page { size: ${paper}; margin: ${wide ? '8mm 12mm' : '10mm 12mm'}; }
 
           .print-only-header { display: block !important; margin-bottom: 6px !important; }
           .print-only-header img { height: ${wide ? 28 : 38}px !important; margin-bottom: 2px !important; }
@@ -341,17 +345,25 @@ export default function ExamResultsPage() {
           <button className="btn btn-ghost" onClick={() => { setSelectedClassId(current ? String(current.classId) : 'all'); setShowExportModal(true); }}>
             📥 Download (Excel / Word)
           </button>
+          <label className="er-sort">Paper
+            <select className="form-input" value={paperSize === 'A5' ? 'A4' : paperSize} onChange={e => setPaperSize(e.target.value)} aria-label="Print paper size">
+              <option value="A4">A4</option>
+              <option value="LEGAL">Legal</option>
+              <option value="LETTER">Letter</option>
+              <option value="A3">A3</option>
+            </select>
+          </label>
           <label className="er-sort">Print page
             <select className="form-input" value={paper} onChange={e => choosePaper(e.target.value)} aria-label="Print page direction">
-              <option value="portrait">Vertical (portrait)</option>
+              <option value="portrait" disabled={mustBeWide}>Vertical (portrait)</option>
               <option value="landscape">Horizontal (landscape)</option>
             </select>
           </label>
-          <label className="er-sort">Text
-            <select className="form-input" value={textSize} aria-label="Print text size"
-              onChange={e => { setTextSize(e.target.value); localStorage.setItem('resultsText', e.target.value); }}>
-              <option value="large">Large (easy to read)</option>
-              <option value="small">Small (fewer sheets)</option>
+          <label className="er-sort">Layout
+            <select className="form-input" value={sheets} aria-label="Print layout"
+              onChange={e => { setSheets(e.target.value); localStorage.setItem('resultsSheets', e.target.value); }}>
+              <option value="one">All subjects on one sheet</option>
+              <option value="large">Bigger text (more sheets)</option>
             </select>
           </label>
           <button className="btn btn-ghost" disabled={making || !finalized.length} onClick={() => makeSheet(printMarkSheet)}

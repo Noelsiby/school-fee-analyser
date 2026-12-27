@@ -2016,13 +2016,16 @@ exports.exportExamResultsWord = async (req, res) => {
       h2 { font-size: 12pt; text-align: center; margin-bottom: 2px; color: #333; }
       h3 { font-size: 11pt; margin-top: 16px; margin-bottom: 6px; }
       p { text-align: center; font-size: 9pt; color: #555; margin: 2px 0; }
-      table { border-collapse: collapse; width: 100%; font-size: 8pt; }
-      th { background-color: #1E3A8A; color: white; padding: 4px 5px; text-align: center; border: 1px solid #999; }
-      td { padding: 3px 5px; border: 1px solid #ccc; text-align: center; }
+      table { border-collapse: collapse; width: 100%; font-size: 7.5pt; }
+      th { background-color: #1E3A8A; color: white; padding: 3px 3px; text-align: center; border: 1px solid #999; }
+      td { padding: 2px 3px; border: 1px solid #ccc; text-align: center; }
       .name-col { text-align: left !important; }
       .school-header { text-align: center; margin-bottom: 12px; }
+      /* Landscape A4 with small margins so wide classes (many subjects) fit across the page */
+      @page Section1 { size: 841.9pt 595.3pt; mso-page-orientation: landscape; margin: 0.4in 0.4in 0.4in 0.4in; }
+      div.Section1 { page: Section1; }
     </style>`;
-    html += `</head><body>`;
+    html += `</head><body><div class="Section1">`;
     html += schoolHeader;
 
     classes.forEach((cls, index) => {
@@ -2084,7 +2087,7 @@ exports.exportExamResultsWord = async (req, res) => {
       html += `</table>`;
     });
 
-    html += `</body></html>`;
+    html += `</div></body></html>`;
 
     const filenameCls = filterClassId ? `Class_${filterClassId}_` : 'ALL_CLASSES_';
     const examNameSafe = exam.name.replace(/[^a-zA-Z0-9_\- ]/g, '').trim();

@@ -56,6 +56,8 @@ export default function ExamResultsPage() {
   const [view, setView] = useState(searchParams.get('class') || '');   // class id on screen, or 'all'
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState('roll');
+  // Paper direction for printing: '' = pick automatically, else what the admin chose last
+  const [paperChoice, setPaperChoice] = useState(() => localStorage.getItem('resultsPaper') || '');
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -188,6 +190,25 @@ export default function ExamResultsPage() {
   // The class on screen: one at a time ('all' shows every class, e.g. for printing)
   const current = view === 'all' ? null : (classResults.find(c => String(c.classId) === String(view)) || classResults[0]);
   const shown = current ? [current] : classResults;
+  // Many subjects, or Reading/Writing/Dictation parts, need the wider (horizontal) page
+  const mostSubjects = Math.max(0, ...shown.map(c => c.subjects?.length || 0));
+  const hasParts = shown.some(c => c.subjects?.some(sub => sub.componentMaxMarks));
+  const paper = paperChoice || (mostSubjects > 9 || hasParts ? 'landscape' : 'portrait');
+  const wide = paper === 'landscape';
+  const fontPx = mostSubjects > 13 ? 7.5 : mostSubjects > 10 ? 8.5 : wide ? 9.5 : 10;
+  // Column widths are fixed shares of the page, so the table can never run off either edge
+  const studentPct = hasParts && wide ? 19 : mostSubjects > 10 ? (wide ? 22 : 24) : (wide ? 27 : 34);
+  const marksPct = 100 - 4 - studentPct - 6 - 7.5 - 5; // what rank, name, total, % and grade leave
+  const weight = (sub) => (sub.componentMaxMarks ? 2.4 : 1); // subjects with parts get a wider column
+  const printWidth = (cls, sub) => `${(marksPct * weight(sub)) / cls.subjects.reduce((n, x) => n + weight(x), 0)}%`;
+  // Headings shrink to fit their column; if even small print won't fit, they are turned sideways
+  const headFits = shown.flatMap(c => (c.subjects || []).map(sub => {
+    const colPx = (wide ? 1030 : 660) * parseFloat(printWidth(c, sub)) / 100 - 3;
+    return colPx / (Math.max(...sub.name.split(/\s+/).map(w => w.length)) * 0.68);
+  }));
+  const headPx = Math.min(9, fontPx, ...headFits);
+  const sideways = headPx < 7;
+  const choosePaper = (v) => { setPaperChoice(v); localStorage.setItem('resultsPaper', v); };
   const pick = (v) => {
     setView(String(v)); setQuery('');
     const p = new URLSearchParams(searchParams); p.set('class', String(v)); setSearchParams(p, { replace: true });
@@ -211,13 +232,15 @@ export default function ExamResultsPage() {
           .admin-sidebar, .sh-sidebar, .sh-backdrop, .top-navbar { display: none !important; }
           /* Plain block layout: nothing shifted or clipped, results start on sheet 1 */
           html, body, #root, .admin-shell, .admin-main { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; background: white !important; }
-          .admin-page, .er-page { padding: 0 !important; margin: 0 !important; max-width: none !important; width: 100% !important; background: white !important; }
+          .admin-page, .er-page { box-sizing: border-box !important; margin: 0 !important; max-width: none !important; width: 100% !important; background: white !important;
+            /* extra safety gap: many printers cannot print right up to the edge */
+            padding: 0 4mm !important; }
 
-          /* A4 portrait: a whole class (40–50 students) fits on one sheet */
-          @page { size: A4 portrait; margin: 8mm 8mm 8mm 8mm; }
+          /* A4, vertical or horizontal as chosen next to the Print button */
+          @page { size: A4 ${paper}; margin: ${wide ? '8mm 12mm' : '10mm 12mm'}; }
 
           .print-only-header { display: block !important; margin-bottom: 6px !important; }
-          .print-only-header img { height: 38px !important; margin-bottom: 2px !important; }
+          .print-only-header img { height: ${wide ? 28 : 38}px !important; margin-bottom: 2px !important; }
           .print-only-header h1 { font-size: 15px !important; }
           .print-only-header h2 { font-size: 12px !important; margin: 2px 0 !important; }
           .print-only-header p { font-size: 10px !important; }
@@ -231,20 +254,33 @@ export default function ExamResultsPage() {
           .er-class-title .er-pill { display: none !important; }
 
           .er-table-wrap { overflow: visible !important; max-height: none !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; }
-          .er-table { width: 100% !important; table-layout: auto !important; border-collapse: collapse !important; border-spacing: 0 !important; font-size: 10px !important; white-space: nowrap !important; }
-          .er-table th, .er-table td { position: static !important; left: auto !important; box-shadow: none !important; padding: 2px 5px !important; border: 1px solid #555 !important; line-height: 1.3 !important; color: #000 !important; }
-          .er-table th { background: #e5e7eb !important; font-size: 9px !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .er-table { width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important; border-spacing: 0 !important; font-size: ${fontPx}px !important; white-space: nowrap !important; }
+          .er-table th, .er-table td { position: static !important; left: auto !important; box-shadow: none !important; padding: ${wide ? '1px 3px' : '2px 4px'} !important; border: 1px solid #555 !important; line-height: ${wide ? 1.2 : 1.3} !important; color: #000 !important; }
+          .er-table th { background: #e5e7eb !important; font-size: ${sideways ? Math.min(8, fontPx) : headPx}px !important; letter-spacing: 0 !important; white-space: normal !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           .er-table td.er-sum { background: #f3f4f6 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-          .er-c-rank { width: 30px !important; min-width: 0 !important; }
-          .er-c-student { min-width: 0 !important; width: 1% !important; text-align: left !important; }
-          .er-max, .er-parts { font-size: 8px !important; color: #333 !important; white-space: normal !important; }
+          .er-table thead th.er-subject { width: var(--print-w) !important; padding-left: 1px !important; padding-right: 1px !important; }
+          .er-table th.er-c-rank { width: 4% !important; }
+          .er-table th.er-c-student { width: ${studentPct}% !important; }
+          .er-table thead th:nth-last-child(4) { width: 6% !important; }
+          .er-table thead th:nth-last-child(3) { width: 7.5% !important; }
+          .er-table thead th:nth-last-child(2) { width: 5% !important; }
+          .er-c-rank, .er-c-student { min-width: 0 !important; }
+          .er-table thead th:not(.er-subject) { font-size: 7.5px !important; padding-left: 1px !important; padding-right: 1px !important; white-space: nowrap !important; }
+          .er-c-student { text-align: left !important; }
+          .er-table td, .er-table th { overflow-wrap: anywhere; }
+          ${sideways ? `.er-table thead th.er-subject { vertical-align: bottom !important; }
+          .er-table thead th.er-subject > div:first-child { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; margin: 0 auto 2px; }` : ''}
+          .er-max, .er-parts { font-size: ${Math.min(8, fontPx - 1)}px !important; color: #333 !important; white-space: normal !important; }
           thead { display: table-header-group; }
           tr { page-break-inside: avoid; break-inside: avoid; }
           /* Name and roll no. on one line: short rows */
-          .er-name, .er-roll { display: inline !important; font-size: 10px !important; color: #000 !important; }
+          .er-name, .er-roll { display: inline !important; font-size: ${fontPx - 0.5}px !important; color: #000 !important; }
+          /* A very long name takes a second line instead of pushing marks off the page */
+          .er-table td.er-c-student { white-space: normal !important; padding-left: 3px !important; padding-right: 2px !important; }
+          .er-table tbody .er-roll { font-size: ${fontPx - 2}px !important; }
           .er-roll { color: #444 !important; }
-          .er-roll::before { content: '  ·  '; }
-          .er-table .badge { background: none !important; color: #000 !important; padding: 0 !important; font-weight: 700 !important; }
+          .er-roll::before { content: ' · '; }
+          .er-table .badge { display: inline !important; background: none !important; color: #000 !important; padding: 0 !important; margin: 0 !important; border: 0 !important; font-size: ${fontPx}px !important; line-height: inherit !important; font-weight: 700 !important; }
         }
       `}</style>
 
@@ -283,6 +319,12 @@ export default function ExamResultsPage() {
           <button className="btn btn-ghost" onClick={() => { setSelectedClassId(current ? String(current.classId) : 'all'); setShowExportModal(true); }}>
             📥 Download (Excel / Word)
           </button>
+          <label className="er-sort">Print page
+            <select className="form-input" value={paper} onChange={e => choosePaper(e.target.value)} aria-label="Print page direction">
+              <option value="portrait">Vertical (portrait)</option>
+              <option value="landscape">Horizontal (landscape)</option>
+            </select>
+          </label>
           <button className="btn btn-ghost" onClick={() => window.print()} title={current ? `Prints ${current.className}. Pick “All classes” to print every class.` : 'Prints every class'}>
             🖨️ Print
           </button>
@@ -396,7 +438,7 @@ export default function ExamResultsPage() {
                         <th className="er-sticky er-c-rank">Rank</th>
                         <th className="er-sticky er-c-student">Student</th>
                         {cls.subjects.map(sub => (
-                          <th key={sub.id} className="er-num">
+                          <th key={sub.id} className="er-num er-subject" style={{ '--print-w': printWidth(cls, sub) }}>
                             <div>{sub.name}</div>
                             <div className="er-max">/ {sub.maxMarks}</div>
                             {sub.componentMaxMarks && <div className="er-parts">{partsSummary(sub.componentMaxMarks)}</div>}

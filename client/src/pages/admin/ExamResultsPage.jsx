@@ -205,17 +205,46 @@ export default function ExamResultsPage() {
 
       <style>{`
         @media print {
-          .sidebar, .navbar, nav, .detail-breadcrumb, .er-head-actions, .er-tabs, .er-overview,
-          .alert-warning, .modal-overlay, .no-print { display: none !important; }
-          .admin-page { padding: 0 !important; margin: 0 !important; background: white !important; width: 100% !important; }
-          .print-only-header { display: block !important; }
-          @page { size: A4 landscape; margin: 10mm; }
-          .er-table-wrap { box-shadow: none !important; border: 1px solid #ccc !important; overflow: visible !important; max-height: none !important; }
-          table { width: 100% !important; font-size: 8px !important; border-collapse: collapse !important; white-space: normal !important; }
-          th, td { padding: 2px 4px !important; border: 1px solid #aaa !important; word-break: break-word !important; position: static !important; }
-          .er-class { page-break-before: always !important; border: none !important; box-shadow: none !important; padding: 0 !important; }
-          .er-class:first-of-type { page-break-before: avoid !important; }
-          .er-class-title h2 { font-size: 12px !important; margin: 6px 0 !important; }
+          /* Only the school header and the marks table go on paper */
+          .sidebar, .navbar, nav, .detail-breadcrumb, .er-head, .er-tabs, .er-overview,
+          .alert-warning, .modal-overlay, .no-print,
+          .admin-sidebar, .sh-sidebar, .sh-backdrop, .top-navbar { display: none !important; }
+          /* Plain block layout: nothing shifted or clipped, results start on sheet 1 */
+          html, body, #root, .admin-shell, .admin-main { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; background: white !important; }
+          .admin-page, .er-page { padding: 0 !important; margin: 0 !important; max-width: none !important; width: 100% !important; background: white !important; }
+
+          /* A4 portrait: a whole class (40–50 students) fits on one sheet */
+          @page { size: A4 portrait; margin: 8mm 8mm 8mm 8mm; }
+
+          .print-only-header { display: block !important; margin-bottom: 6px !important; }
+          .print-only-header img { height: 38px !important; margin-bottom: 2px !important; }
+          .print-only-header h1 { font-size: 15px !important; }
+          .print-only-header h2 { font-size: 12px !important; margin: 2px 0 !important; }
+          .print-only-header p { font-size: 10px !important; }
+
+          .er-class { break-before: auto !important; page-break-before: auto !important; page-break-inside: auto !important; border: none !important; box-shadow: none !important; border-radius: 0 !important; padding: 0 !important; margin: 0 !important; }
+          .er-class + .er-class { break-before: page !important; page-break-before: always !important; }
+          .er-class-head { margin: 0 0 4px !important; }
+          .er-class-title { gap: 8px !important; }
+          .er-class-title h2 { font-size: 13px !important; margin: 0 !important; }
+          .er-class-title .er-sub { font-size: 10px !important; }
+          .er-class-title .er-pill { display: none !important; }
+
+          .er-table-wrap { overflow: visible !important; max-height: none !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; }
+          .er-table { width: 100% !important; table-layout: auto !important; border-collapse: collapse !important; border-spacing: 0 !important; font-size: 10px !important; white-space: nowrap !important; }
+          .er-table th, .er-table td { position: static !important; left: auto !important; box-shadow: none !important; padding: 2px 5px !important; border: 1px solid #555 !important; line-height: 1.3 !important; color: #000 !important; }
+          .er-table th { background: #e5e7eb !important; font-size: 9px !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .er-table td.er-sum { background: #f3f4f6 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .er-c-rank { width: 30px !important; min-width: 0 !important; }
+          .er-c-student { min-width: 0 !important; width: 1% !important; text-align: left !important; }
+          .er-max, .er-parts { font-size: 8px !important; color: #333 !important; white-space: normal !important; }
+          thead { display: table-header-group; }
+          tr { page-break-inside: avoid; break-inside: avoid; }
+          /* Name and roll no. on one line: short rows */
+          .er-name, .er-roll { display: inline !important; font-size: 10px !important; color: #000 !important; }
+          .er-roll { color: #444 !important; }
+          .er-roll::before { content: '  ·  '; }
+          .er-table .badge { background: none !important; color: #000 !important; padding: 0 !important; font-weight: 700 !important; }
         }
       `}</style>
 

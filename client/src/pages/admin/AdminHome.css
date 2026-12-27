@@ -1,7 +1,7 @@
 /* Admin dashboard */
 .db-hero {
   display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap;
-  background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 60%, #2563eb 100%); color: #fff;
+  background: linear-gradient(135deg, var(--brand-dark) 0%, var(--brand) 60%, var(--brand-light) 100%); color: #fff;
   border-radius: 16px; padding: 22px 24px; margin-bottom: 20px; box-shadow: 0 6px 20px rgba(30, 58, 138, 0.18);
 }
 .db-date { margin: 0; font-size: 0.82rem; opacity: 0.8; }
@@ -23,7 +23,7 @@
   display: grid; gap: 8px; text-align: left; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 12px;
   background: #fff; cursor: pointer; font: inherit; color: inherit;
 }
-.db-exam:hover { border-color: #1e3a8a; box-shadow: 0 2px 10px rgba(30, 58, 138, 0.08); }
+.db-exam:hover { border-color: var(--brand); box-shadow: 0 2px 10px rgba(30, 58, 138, 0.08); }
 .db-exam-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .db-exam-top strong { font-size: 0.95rem; }
 

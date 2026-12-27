@@ -104,4 +104,54 @@ const logout = (req, res) => {
   return res.status(200).json({ message: 'Logged out successfully.' });
 };
 
-module.exports = { login, me, logout };
+// -- GET /api/auth/setup-status --
+// A brand-new site (no users yet) lets its first visitor create the admin account.
+const setupStatus = async (req, res) => {
+  try {
+    const needsAdmin = (await prisma.user.count()) === 0;
+    return res.json({ needsAdmin, needsKey: needsAdmin && !!process.env.SETUP_KEY });
+  } catch (err) {
+    console.error('[authController.setupStatus]', err);
+    return res.status(500).json({ error: 'Internal server error.' });
+  }
+};
+
+// -- POST /api/auth/first-admin { name, email, password, setupKey? } --
+// Works ONLY while the site has no users at all. If SETUP_KEY is set on the server it must match.
+const firstAdmin = async (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim();
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    if (!name || !email || !password) return res.status(400).json({ error: 'Name, email and password are required.' });
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'That email address does not look right.' });
+    if (password.length < 10) return res.status(400).json({ error: 'Password must be at least 10 characters.' });
+    if (process.env.SETUP_KEY && String(req.body?.setupKey || '') !== process.env.SETUP_KEY) {
+      return res.status(403).json({ error: 'The setup key is not correct.' });
+    }
+    const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+    const { blankSchool } = require('../lib/school');
+    const user = await prisma.$transaction(async (tx) => {
+      if ((await tx.user.count()) > 0) return null;
+      if (!(await tx.appSetting.findUnique({ where: { key: 'school_profile' } }))) {
+        await tx.appSetting.create({ data: { key: 'school_profile', value: blankSchool() } });
+      }
+      return tx.user.create({ data: { name, email, passwordHash, roles: ['Admin'] }, select: { id: true, name: true, email: true, roles: true, profilePicUrl: true, createdAt: true } });
+    }, { isolationLevel: 'Serializable' });
+    if (!user) return res.status(409).json({ error: 'This site is already set up. Please sign in.' });
+
+    const token = jwt.sign({ userId: user.id, name: user.name, email: user.email, roles: user.roles }, process.env.JWT_SECRET, { expiresIn: TOKEN_EXPIRY });
+    res.cookie('token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+      maxAge: 24 * 60 * 60 * 1000,
+    });
+    return res.status(201).json({ user });
+  } catch (err) {
+    console.error('[authController.firstAdmin]', err);
+    return res.status(500).json({ error: 'Internal server error.' });
+  }
+};
+
+module.exports = { login, me, logout, setupStatus, firstAdmin };

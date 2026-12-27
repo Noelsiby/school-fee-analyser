@@ -1,7 +1,11 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import { SCHOOL, logoSrc } from '../../utils/school';
+import schoolLogo from '../../assets/school-logo.png';
 import { useApi } from '../../hooks/useApi';
 import { byClassName } from '../../components/SubjectFields';
 import { waLabel } from '../../utils/whatsappStatus';
+import './SetupWizard.css';
 import './admin.css';
 import '../students/StudentProfile.css';
 import '../../components/analysis/Analysis.css';
@@ -30,6 +34,7 @@ export default function StudentAppPage() {
   const [link, setLink] = useState('');
   const [apk, setApk] = useState('');
   const [ver, setVer] = useState('');
+  const [build, setBuild] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -42,6 +47,7 @@ export default function StudentAppPage() {
     setLink((l) => l || d.settings.downloadUrl || '');
     setApk((v) => v || d.settings.apkUrl || '');
     setVer((v) => v || d.settings.latestVersion || '');
+    setBuild((v) => v || d.settings.latestBuild || '');
   }, [apiCall, classId]);
   useEffect(() => { setPicked([]); load().catch((e) => setError(e.message)); }, [load]);
 
@@ -59,7 +65,7 @@ export default function StudentAppPage() {
   const saveLink = async () => {
     setError('');
     try {
-      await apiCall('/api/admin/app/settings', { method: 'PUT', body: { downloadUrl: link.trim(), apkUrl: apk.trim(), latestVersion: ver.trim() } });
+      await apiCall('/api/admin/app/settings', { method: 'PUT', body: { downloadUrl: link.trim(), apkUrl: apk.trim(), latestVersion: ver.trim(), latestBuild: String(build).trim() } });
       setNotice('✅ App download settings saved.'); await load();
     } catch (e) { setError(e.message); }
   };
@@ -113,6 +119,30 @@ export default function StudentAppPage() {
 
       {!data ? <div className="spinner spinner-dark" /> : (
         <>
+          <div className="data-card an-card sa-setup">
+            <h3 style={{ marginTop: 0 }}>Set up the Student App</h3>
+            <p className="an-sub" style={{ marginBottom: 12 }}>The app uses your school's own name and logo, so there is nothing to design here. Four steps and parents can start.</p>
+            <div className="sa-preview">
+              <img src={logoSrc(schoolLogo)} alt="" />
+              <div><strong>{SCHOOL.name}</strong><small>This is what parents see in the app.</small></div>
+              <Link className="btn btn-ghost btn-sm" to="/admin/school">Change logo or name</Link>
+            </div>
+            <ol className="sa-steps">
+              {[
+                [!SCHOOL.unconfigured, 'Your school name and logo', 'Set in School details.', '/admin/school', 'School details'],
+                [data.totals.families > 0, 'Add your students', 'With the parent mobile number of each.', '/admin/students', 'Students'],
+                [!!data.settings.downloadUrl, 'Save the app link for parents', 'In "App download" below. One click fills it in.', null, null],
+                [data.totals.invited + data.totals.active > 0, 'Send the invites', 'Print slips or send on WhatsApp, further down this page.', null, null],
+              ].map(([done, title, hint, to, label], i) => (
+                <li key={title} className={done ? 'done' : ''}>
+                  <span>{done ? '✓' : i + 1}</span>
+                  <div><strong>{title}</strong><small>{hint}</small></div>
+                  {!done && to && <Link className="btn btn-ghost btn-sm" to={to}>{label} →</Link>}
+                </li>
+              ))}
+            </ol>
+          </div>
+
           <div className="an-stats">
             <div className="an-stat"><strong>{data.totals.families}</strong><span>Families</span></div>
             <div className="an-stat"><strong>{data.totals.active}</strong><span>Using the app</span></div>
@@ -126,6 +156,12 @@ export default function StudentAppPage() {
               The app isn't on the Play Store: parents download it from the school's own page, <strong>{`${window.location.origin}/app`}</strong>,
               which also shows them how to install it.
             </p>
+            <div className="sw-app" style={{ marginTop: 0 }}>
+              <div><strong>📱 Your school address in the app</strong>
+                <div className="sw-app-addr">{window.location.host}</div>
+                <small>Parents install the Student App once, type this address, and sign in with the code from their slip.</small></div>
+              <button type="button" className="btn btn-ghost" onClick={() => navigator.clipboard?.writeText(window.location.host)}>Copy</button>
+            </div>
             <div className="sa-settings">
               <label>
                 <span>Link for parents <small>(printed as a QR code on the slips and sent in WhatsApp invites)</small></span>
@@ -146,10 +182,12 @@ export default function StudentAppPage() {
                 <span>Latest app version <small>(phones with an older version show “New version available”)</small></span>
                 <input className="form-input" style={{ maxWidth: 140 }} placeholder="e.g. 1.0.0" value={ver}
                   onChange={(e) => setVer(e.target.value)} aria-label="Latest app version" />
+                <input className="form-input" style={{ maxWidth: 140, marginLeft: 8 }} placeholder="Build no. e.g. 3" value={build}
+                  onChange={(e) => setBuild(e.target.value)} aria-label="Newest build number" title="Shown on the Expo build page. Phones with an older build see 'New version available'." />
               </label>
             </div>
             <button className="btn btn-primary btn-sm" style={{ marginTop: 10 }}
-              disabled={link === (data.settings.downloadUrl || '') && apk === (data.settings.apkUrl || '') && ver === (data.settings.latestVersion || '')}
+              disabled={link === (data.settings.downloadUrl || '') && apk === (data.settings.apkUrl || '') && ver === (data.settings.latestVersion || '') && String(build) === String(data.settings.latestBuild || '')}
               onClick={saveLink}>Save</button>
             {!data.settings.downloadUrl && <p className="an-muted" style={{ marginBottom: 0 }}>Link for parents not set yet: slips are printed without the QR code.</p>}
           </div>

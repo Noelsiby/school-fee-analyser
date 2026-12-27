@@ -2,16 +2,18 @@
 import { useEffect, useState } from 'react';
 import { View, Text, TextInput, Pressable, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { api } from '../lib/api';
+import { api, clearServer, CHOOSE_SCHOOL } from '../lib/api';
 import { getItem, setItem } from '../lib/storage';
 import { useSession } from '../lib/session';
 import { C } from '../lib/theme';
 import { Button } from '../components/ui';
+import { useSchool } from '../lib/school';
 
 const logo = require('../../assets/icon.png');
 const USED_KEY = 'signedInBefore'; // set after the first successful activation/sign-in on this phone
 
 export default function Login() {
+  const school = useSchool();
   const { signIn } = useSession();
   const [mode, setMode] = useState('login'); // login | activate
   // A phone that has never signed in starts on "First time" (code), not the PIN screen
@@ -48,13 +50,13 @@ export default function Login() {
     <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled">
-          <Image source={logo} style={st.logo} />
-          <Text style={st.school}>Matha English Medium School</Text>
+          {school.logo || !CHOOSE_SCHOOL ? <Image source={school.logo ? { uri: school.logo } : logo} style={st.logo} /> : null}
+          {!!school.name && school.name !== 'Your School' && <Text style={[st.school, { color: C.navy }]}>{school.name}</Text>}
           <Text style={st.sub}>{activate ? 'First time: activate the app' : 'Parent sign in'}</Text>
 
           <View style={st.tabs} accessibilityRole="tablist">
             {[['activate', 'First time (code)'], ['login', 'Sign in (PIN)']].map(([m, label]) => (
-              <Pressable key={m} onPress={() => { setMode(m); setError(''); }} style={[st.tab, mode === m && st.tabOn]}
+              <Pressable key={m} onPress={() => { setMode(m); setError(''); }} style={[st.tab, mode === m && st.tabOn, mode === m && { backgroundColor: C.navy }]}
                 accessibilityRole="tab" accessibilityState={{ selected: mode === m }}>
                 <Text style={[st.tabText, mode === m && st.tabTextOn]}>{label}</Text>
               </Pressable>
@@ -90,8 +92,13 @@ export default function Login() {
             <Button title={busy ? 'Please wait…' : activate ? 'Activate' : 'Sign in'} onPress={submit} disabled={busy} style={{ marginTop: 8 }} />
 
             <Pressable onPress={() => { setMode(activate ? 'login' : 'activate'); setError(''); }} style={st.switch} accessibilityRole="button">
-              <Text style={st.switchText}>{activate ? 'Already activated? Sign in with your PIN' : 'First time? Use the 6-digit code'}</Text>
+              <Text style={[st.switchText, { color: C.navy }]}>{activate ? 'Already activated? Sign in with your PIN' : 'First time? Use the 6-digit code'}</Text>
             </Pressable>
+            {CHOOSE_SCHOOL && (
+              <Pressable onPress={clearServer} style={st.switch} accessibilityRole="button">
+                <Text style={[st.switchText, { fontWeight: '600', color: C.navy }]}>Not your school? Change school</Text>
+              </Pressable>
+            )}
             <Text style={st.help}>Forgot your PIN or lost the code? Please contact the school office.</Text>
           </View>
         </ScrollView>

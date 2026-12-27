@@ -204,6 +204,12 @@ export default function ExamReviewPage() {
         </div>
       )}
 
+      {data.notConducted?.length > 0 && (
+        <div className="alert alert-info" style={{ marginBottom: 12 }}>
+          ℹ️ Not conducted, skipped: <strong>{data.notConducted.join(', ')}</strong>. No teacher is assigned and no marks were entered, so {data.notConducted.length > 1 ? 'they do' : 'it does'} not hold up finalizing and {data.notConducted.length > 1 ? 'are' : 'is'} left out of totals.
+        </div>
+      )}
+
       {data.subjectReviews.every(s => ['SubmittedToClassTeacher', 'Approved'].includes(s.status)) && (
         <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'center' }}>
           <button

@@ -1,0 +1,11 @@
+{
+  "name": "School App",
+  "slug": "school-app",
+  "scheme": "schoolapp",
+  "androidPackage": "in.schoolapp.connect",
+  "iosBundleId": "in.schoolapp.connect",
+  "apiUrl": "",
+  "chooseSchool": true,
+  "easProjectId": "PASTE-EXPO-PROJECT-ID-HERE",
+  "fallback": { "name": "School App", "shortName": "School App", "place": "" }
+}

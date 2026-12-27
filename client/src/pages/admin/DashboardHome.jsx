@@ -9,6 +9,7 @@ import '../../components/analysis/Analysis.css';
 import './admin.css';
 import './Exams.css';
 import './AdminHome.css';
+import { SCHOOL } from '../../utils/school';
 
 const formatSize = (bytes) => (bytes >= 1024 ** 3
   ? `${(bytes / 1024 ** 3).toFixed(2)} GB`
@@ -105,7 +106,7 @@ export default function DashboardHome() {
         <div>
           <p className="db-date">{today}</p>
           <h1 className="db-hello">{greeting()}{user?.name ? `, ${user.name.split(' ')[0]}` : ''} 👋</h1>
-          <p className="db-sub">Here's what's happening at Matha English Medium School today.</p>
+          <p className="db-sub">Here's what's happening at {SCHOOL.name} today.</p>
         </div>
         <div className="db-actions">
           {actions.map((a) => (

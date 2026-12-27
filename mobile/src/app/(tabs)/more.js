@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useSession } from '../../lib/session';
 import { C } from '../../lib/theme';
 import { Screen, Card, Muted } from '../../components/ui';
+import { useSchool } from '../../lib/school';
 
 function Item({ icon, label, onPress }) {
   return (
@@ -17,6 +18,7 @@ function Item({ icon, label, onPress }) {
 
 export default function More() {
   const router = useRouter();
+  const school = useSchool();
   const { session, signOut } = useSession();
   const confirmSignOut = () => {
     if (Platform.OS === 'web') { if (window.confirm('Sign out of the app?')) signOut(); return; }
@@ -39,7 +41,7 @@ export default function More() {
       </Card>
       <View style={{ alignItems: 'center', marginTop: 8 }}>
         <Muted>Signed in as {session?.phone}</Muted>
-        <Muted style={{ marginTop: 4 }}>Matha English Medium School · Kaikalur</Muted>
+        <Muted style={{ marginTop: 4 }}>{school.name}{school.place ? ` · ${school.place}` : ''}</Muted>
       </View>
     </Screen>
   );

@@ -29,14 +29,14 @@ export function ChildBar() {
     <View style={s.childBar}>
       {child.hasPhoto
         ? <Image source={photoSource(child.id)} style={s.avatar} />
-        : <View style={[s.avatar, s.avatarEmpty]}><Text style={s.avatarText}>{child.name.slice(0, 1)}</Text></View>}
+        : <View style={[s.avatar, s.avatarEmpty, { backgroundColor: C.navy }]}><Text style={s.avatarText}>{child.name.slice(0, 1)}</Text></View>}
       <View style={{ flex: 1 }}>
         <Text style={s.childName} numberOfLines={1}>{child.name}</Text>
         <Text style={s.childMeta}>{child.className} · Roll {child.rollNumber}</Text>
       </View>
       {many && (
-        <Pressable onPress={() => router.push('/choose-child')} style={s.switchBtn} accessibilityRole="button" accessibilityLabel="Switch child">
-          <Text style={s.switchText}>Switch ⇄</Text>
+        <Pressable onPress={() => router.push('/choose-child')} style={[s.switchBtn, { backgroundColor: C.navyLight }]} accessibilityRole="button" accessibilityLabel="Switch child">
+          <Text style={[s.switchText, { color: C.navy }]}>Switch ⇄</Text>
         </Pressable>
       )}
     </View>
@@ -76,7 +76,7 @@ export function Button({ title, onPress, disabled, variant = 'primary', style })
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      style={({ pressed }) => [s.btn, ghost && s.btnGhost, (disabled || pressed) && { opacity: disabled ? 0.5 : 0.8 }, style]}
+      style={({ pressed }) => [s.btn, { backgroundColor: ghost ? C.navyLight : C.navy }, ghost && s.btnGhost, (disabled || pressed) && { opacity: disabled ? 0.5 : 0.8 }, style]}
     >
       <Text style={[s.btnText, ghost && { color: C.navy }]}>{title}</Text>
     </Pressable>

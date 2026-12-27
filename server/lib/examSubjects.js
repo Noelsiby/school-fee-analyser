@@ -38,7 +38,7 @@ async function addMissingExamSubjects(prisma, scope = {}) {
   const exams = await prisma.exam.findMany({
     where,
     select: {
-      id: true, name: true, examType: true, classId: true,
+      id: true, name: true, examType: true, classId: true, skippedSubjectIds: true,
       enrollments: { select: { classId: true, isLocked: true } },
       subjectConfigs: { select: { subjectId: true, maxMarks: true, componentMaxMarks: true } },
     },
@@ -59,7 +59,8 @@ async function addMissingExamSubjects(prisma, scope = {}) {
       select: { id: true, name: true, class: { select: { name: true } } },
     });
     const have = new Set(exam.subjectConfigs.map((c) => c.subjectId));
-    const missing = subjects.filter((s) => !have.has(s.id));
+    const skipped = new Set(exam.skippedSubjectIds || []);
+    const missing = subjects.filter((s) => !have.has(s.id) && !skipped.has(s.id));
     if (!missing.length) continue;
 
     const maxMarks = usualMaxMarks(exam.subjectConfigs);
@@ -78,4 +79,13 @@ async function addMissingExamSubjects(prisma, scope = {}) {
   return added;
 }
 
-module.exports = { addMissingExamSubjects, usualMaxMarks };
+// A subject nobody teaches and nobody entered marks for was not examined, so it must not
+// hold up the class teacher's finalize step. Returns the Set of such subject ids.
+function notConductedIds(configs, assignedSubjectIds, marks) {
+  const withMarks = new Set(marks.map((m) => m.subjectId));
+  return new Set(configs
+    .map((c) => c.subjectId)
+    .filter((id) => !assignedSubjectIds.has(id) && !withMarks.has(id)));
+}
+
+module.exports = { addMissingExamSubjects, usualMaxMarks, notConductedIds };

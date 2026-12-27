@@ -1,17 +1,61 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApi } from '../../hooks/useApi';
 import { partsSummary } from '../../utils/subjectParts';
 import { gradeTone, passMarkOf, useGradeScale } from '../../utils/grades';
 import './admin.css';
+import './ExamResults.css';
 import schoolLogo from '../../assets/school-logo.png';
 import EditStudentMarks from './EditStudentMarks';
+import { SCHOOL, logoSrc } from '../../utils/school';
+
+// LKG, UKG, Class 1, Class 1A, Class 2 … in school order
+const classOrder = (name) => {
+  const n = name.trim().toUpperCase();
+  if (/^(PRE|NURSERY)/.test(n)) return [0, 0, n];
+  if (/^LKG/.test(n)) return [1, 0, n];
+  if (/^UKG/.test(n)) return [2, 0, n];
+  const m = n.match(/(\d+)/);
+  return [3, m ? Number(m[1]) : 99, n];
+};
+function sortClasses(list) {
+  return [...list].sort((a, b) => {
+    const x = classOrder(a.className), y = classOrder(b.className);
+    return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2]);
+  });
+}
+
+/** Numbers for one finalized class: average, top student, rank, who is below the pass mark, grades. */
+function classStats(cls, passMark) {
+  const scored = cls.results.filter(r => typeof r.percentage === 'number' || (r.percentage !== null && r.percentage !== '' && !isNaN(Number(r.percentage))));
+  const pcts = scored.map(r => Number(r.percentage));
+  const avg = pcts.length ? Math.round((pcts.reduce((a, b) => a + b, 0) / pcts.length) * 10) / 10 : null;
+  const ordered = [...scored].sort((a, b) => Number(b.percentage) - Number(a.percentage));
+  const rankOf = new Map();
+  ordered.forEach((r, i) => {
+    const prev = ordered[i - 1];
+    rankOf.set(r.student.id, prev && Number(prev.percentage) === Number(r.percentage) ? rankOf.get(prev.student.id) : i + 1);
+  });
+  const failsIn = (r, sub) => typeof r.subjects[sub.id] === 'number' && Math.round((r.subjects[sub.id] / sub.maxMarks) * 100) < passMark;
+  const below = cls.results.filter(r => cls.subjects.some(sub => failsIn(r, sub))).length;
+  const belowSubjects = cls.subjects
+    .map(sub => ({ name: sub.name, n: cls.results.filter(r => failsIn(r, sub)).length }))
+    .filter(x => x.n > 0);
+  const gradeCount = {};
+  cls.results.forEach(r => { if (r.grade) gradeCount[r.grade] = (gradeCount[r.grade] || 0) + 1; });
+  const grades = Object.entries(gradeCount).sort((a, b) => a[0].localeCompare(b[0]));
+  return { pcts, avg, top: ordered[0] || null, rankOf, below, belowSubjects, grades };
+}
 
 export default function ExamResultsPage() {
   const passMark = passMarkOf(useGradeScale());
   const { id } = useParams();
   const { apiCall } = useApi();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [view, setView] = useState(searchParams.get('class') || '');   // class id on screen, or 'all'
+  const [query, setQuery] = useState('');
+  const [sortBy, setSortBy] = useState('roll');
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -22,6 +66,10 @@ export default function ExamResultsPage() {
   const [publishing, setPublishing] = useState(false);
   const [editing, setEditing] = useState(null);   // student id whose marks the admin corrects
   const [savedNote, setSavedNote] = useState('');
+  const [sendBack, setSendBack] = useState(null);  // { classId, className, subjects } being sent back for review
+  const [sendTo, setSendTo] = useState('');        // '' = class teacher (whole class), else a subject id
+  const [sendReason, setSendReason] = useState('');
+  const [sendErr, setSendErr] = useState('');
 
   // Export modal state
   const [showExportModal, setShowExportModal] = useState(false);
@@ -53,6 +101,34 @@ export default function ExamResultsPage() {
       setActioning(false);
     }
   };
+
+  const handleSendBack = async () => {
+    if (!sendReason.trim()) { setSendErr('Write what is wrong, so the class teacher knows what to check.'); return; }
+    setActioning(true); setSendErr('');
+    try {
+      const r = await apiCall(`/api/admin/exams/${id}/classes/${sendBack.classId}/send-back`, { method: 'PUT', body: { reason: sendReason.trim(), subjectId: sendTo ? Number(sendTo) : undefined } });
+      setSavedNote(sendTo
+        ? (r.subjectTeachers?.length ? r.message : `${r.message} No teacher is assigned to this subject, so the class teacher must correct it.`)
+        : r.hasClassTeacher
+          ? r.message
+          : `${sendBack.className} opened for review. This class has no class teacher, so nobody was notified.`);
+      setTimeout(() => setSavedNote(''), 8000);
+      setSendBack(null); setSendReason('');
+      await loadData();
+    } catch (e) {
+      setSendErr(e.message);
+    } finally {
+      setActioning(false);
+    }
+  };
+
+  const sendBackButton = (cls) => (
+    <button className="btn btn-ghost btn-sm no-print" style={{ color: '#b45309', borderColor: '#fcd34d' }}
+      title="Marks are wrong: open this class again for the class teacher to review"
+      onClick={() => { setSendBack({ classId: cls.classId, className: cls.className, subjects: cls.subjects || [] }); setSendTo(''); setSendReason(''); setSendErr(''); }}>
+      ↩️ Send back for review
+    </button>
+  );
 
   const handleExport = async (format) => {
     try {
@@ -94,153 +170,77 @@ export default function ExamResultsPage() {
     }
   };
 
-  if (loading) return <div className="admin-page"><div className="empty-state"><div className="spinner spinner-dark" /></div></div>;
+  if (loading && !data) return <div className="admin-page"><div className="empty-state"><div className="spinner spinner-dark" /></div></div>;
   if (error) return <div className="admin-page"><div className="empty-state"><p style={{ color: '#dc2626' }}>⚠ {error}</p><button className="btn btn-primary" onClick={() => navigate('/admin/exams')}>Back to Exams</button></div></div>;
 
   const exam = data?.exam;
-  const classResults = data?.classResults || [];
+  const classResults = sortClasses(data?.classResults || []);
+  const multi = classResults.length > 1;
+  const totalStudents = classResults.reduce((acc, c) => acc + c.studentCount, 0);
+  const doneCount = classResults.filter(c => c.status === 'Finalized').length;
+  const allStats = classResults.filter(c => c.status === 'Finalized').map(c => classStats(c, passMark));
+  const schoolAvg = (() => {
+    const pcts = allStats.flatMap(s => s.pcts);
+    return pcts.length ? Math.round((pcts.reduce((a, b) => a + b, 0) / pcts.length) * 10) / 10 : null;
+  })();
+  const belowTotal = allStats.reduce((a, s) => a + s.below, 0);
+
+  // The class on screen: one at a time ('all' shows every class, e.g. for printing)
+  const current = view === 'all' ? null : (classResults.find(c => String(c.classId) === String(view)) || classResults[0]);
+  const shown = current ? [current] : classResults;
+  const pick = (v) => {
+    setView(String(v)); setQuery('');
+    const p = new URLSearchParams(searchParams); p.set('class', String(v)); setSearchParams(p, { replace: true });
+  };
 
   return (
-    <div className="admin-page">
+    <div className="admin-page er-page">
       {/* Print-only header */}
       <div className="print-only-header" style={{ display: 'none', textAlign: 'center', marginBottom: 16 }}>
-        <img src={schoolLogo} alt="School Logo" style={{ height: 60, marginBottom: 8 }} />
-        <h1 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0 }}>Matha English Medium School</h1>
+        <img src={logoSrc(schoolLogo)} alt="School Logo" style={{ height: 60, marginBottom: 8 }} />
+        <h1 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0 }}>{SCHOOL.name}</h1>
         <h2 style={{ fontSize: '1rem', fontWeight: 600, margin: '4px 0', color: '#374151' }}>{exam.name} Results</h2>
-        <p style={{ fontSize: '0.85rem', color: '#6b7280', margin: 0 }}>Academic Year 2026-27</p>
+        <p style={{ fontSize: '0.85rem', color: '#6b7280', margin: 0 }}>Academic Year {SCHOOL.academicYear}</p>
       </div>
 
       <style>{`
         @media print {
-          /* Hide all UI chrome */
-          .sidebar, .navbar, nav, .detail-breadcrumb, .page-header,
-          .export-buttons, .alert-warning, .unlock-btn, .modal-overlay, .no-print,
-          .admin-sidebar, .sh-sidebar, .sh-backdrop, .top-navbar {
-            display: none !important;
-          }
-
-          /* Let the page grow across sheets instead of being clipped to one screen */
-          html, body, #root, .admin-shell, .admin-main {
-            display: block !important;
-            height: auto !important;
-            min-height: 0 !important;
-            overflow: visible !important;
-            background: white !important;
-          }
-
-          /* A long class table may run onto the next sheet (no blank first page) */
-          .print-section {
-            page-break-inside: auto !important;
-          }
-          thead { display: table-header-group; }
-          tr { page-break-inside: avoid; }
-
-          /* Full width for print */
-          .admin-page {
-            padding: 0 !important;
-            margin: 0 !important;
-            background: white !important;
-            width: 100% !important;
-          }
-
-          /* Show print header */
-          .print-only-header {
-            display: block !important;
-          }
-
-          /* Landscape A4 */
-          @page {
-            size: A4 landscape;
-            margin: 10mm;
-          }
-
-          /* Table adjustments */
-          .data-card {
-            box-shadow: none !important;
-            border: 1px solid #ccc !important;
-            overflow: visible !important;
-          }
-
-          table {
-            width: 100% !important;
-            font-size: 8px !important;
-            border-collapse: collapse !important;
-            white-space: normal !important;
-          }
-
-          th, td {
-            padding: 2px 4px !important;
-            border: 1px solid #aaa !important;
-            word-break: break-word !important;
-          }
-          table div {
-            white-space: normal !important;
-            font-size: 7px !important;
-          }
-
-          /* Class sections page breaks */
-          /* Each class starts on a new sheet, but the first one starts on sheet 1 */
-          .print-section {
-            page-break-before: avoid !important;
-          }
-
-          .print-section + .print-section {
-            page-break-before: always !important;
-          }
-
-          h2 {
-            font-size: 11px !important;
-            margin: 8px 0 4px !important;
-          }
-
-          /* Hide sticky positioning in print */
-          td[style*="sticky"], th[style*="sticky"] {
-            position: static !important;
-          }
+          .sidebar, .navbar, nav, .detail-breadcrumb, .er-head-actions, .er-tabs, .er-overview,
+          .alert-warning, .modal-overlay, .no-print { display: none !important; }
+          .admin-page { padding: 0 !important; margin: 0 !important; background: white !important; width: 100% !important; }
+          .print-only-header { display: block !important; }
+          @page { size: A4 landscape; margin: 10mm; }
+          .er-table-wrap { box-shadow: none !important; border: 1px solid #ccc !important; overflow: visible !important; max-height: none !important; }
+          table { width: 100% !important; font-size: 8px !important; border-collapse: collapse !important; white-space: normal !important; }
+          th, td { padding: 2px 4px !important; border: 1px solid #aaa !important; word-break: break-word !important; position: static !important; }
+          .er-class { page-break-before: always !important; border: none !important; box-shadow: none !important; padding: 0 !important; }
+          .er-class:first-of-type { page-break-before: avoid !important; }
+          .er-class-title h2 { font-size: 12px !important; margin: 6px 0 !important; }
         }
       `}</style>
 
       <div className="detail-breadcrumb">
         <button className="btn btn-ghost btn-sm" onClick={() => navigate('/admin/exams')}>← Exams</button>
-        <span style={{ color: '#94a3b8', margin: '0 6px' }}>/</span>
-        <span style={{ fontWeight: 600 }}>{exam.name} Results</span>
       </div>
 
-      <div className="page-header" style={{ marginBottom: 24 }}>
+      {/* Title + what you can do with the whole exam */}
+      <div className="er-head">
         <div>
-          <h1 className="page-title">{exam.name} Results</h1>
-          <p className="page-sub">
-            {exam.examType === 'INTERNAL_EXAM' ? 'Multi-Class Exam' : (exam.class?.name || 'Class Exam')}
-            {' '}·{' '}
-            {data.classResults.reduce((acc, c) => acc + c.studentCount, 0)} Students
-          </p>
+          <h1 className="page-title" style={{ marginBottom: 6 }}>{exam.name}</h1>
+          <div className="er-badges">
+            <span className={`er-pill ${doneCount === classResults.length ? 'er-pill-green' : 'er-pill-amber'}`}>
+              {doneCount === classResults.length ? '✓ All marks finalized' : `⏳ ${doneCount} of ${classResults.length} classes finalized`}
+            </span>
+            {exam.isPublished
+              ? <span className="er-pill er-pill-blue">🌐 Published to parents</span>
+              : <span className="er-pill er-pill-grey">Not published to parents yet</span>}
+            <span className="er-sub">{multi ? `${classResults.length} classes · ` : `${exam.class?.name || classResults[0]?.className || ''} · `}{totalStudents} students</span>
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }} className="export-buttons">
-          {classResults.length === 1 && (
-            <button className="btn btn-primary" onClick={() => navigate(`/admin/classes/${classResults[0].classId}?tab=reports&exam=${exam.id}`)}
-              title="Download / print report cards and send results on WhatsApp">
-              📄 Report cards
-            </button>
-          )}
-          <button
-            className="btn btn-primary"
-            style={{ background: '#059669', borderColor: '#059669' }}
-            onClick={() => setShowExportModal(true)}
-          >
-            📊 Export Excel
-          </button>
-          <button
-            className="btn btn-primary"
-            style={{ background: '#2563eb', borderColor: '#2563eb' }}
-            onClick={() => setShowExportModal(true)}
-          >
-            📝 Export Word
-          </button>
-          <button className="btn btn-ghost" onClick={() => window.print()}>
-            🖨️ Print
-          </button>
-          {exam.status !== 'Draft' && !exam.isPublished && (
-            <button className="btn btn-primary" style={{ background: '#16a34a', borderColor: '#16a34a' }} disabled={publishing}
+        <div className="er-head-actions">
+          {exam.status === 'Closed' && !exam.isPublished && (
+            <button className="btn btn-primary er-btn-green" disabled={publishing}
+              title="Parents see the results on the results website and in the Student App"
               onClick={async () => {
                 if (!window.confirm(`Publish "${exam.name}" results to parents? They will see them on the results website and in the Student App.`)) return;
                 setPublishing(true);
@@ -248,166 +248,176 @@ export default function ExamResultsPage() {
                 catch (e) { window.alert(e.message); }
                 finally { setPublishing(false); }
               }}>
-              {publishing ? <span className="spinner" /> : '🌐 Publish results'}
+              {publishing ? <span className="spinner" /> : '🌐 Publish to parents'}
             </button>
           )}
-          {exam.isPublished && <span className="badge badge-green" style={{ alignSelf: 'center' }}>🌐 Published to parents</span>}
+          <button className="btn btn-ghost" onClick={() => { setSelectedClassId(current ? String(current.classId) : 'all'); setShowExportModal(true); }}>
+            📥 Download (Excel / Word)
+          </button>
+          <button className="btn btn-ghost" onClick={() => window.print()} title={current ? `Prints ${current.className}. Pick “All classes” to print every class.` : 'Prints every class'}>
+            🖨️ Print
+          </button>
           {exam.isLocked && (
-            <button
-              className="btn btn-ghost unlock-btn"
-              style={{ color: '#dc2626', borderColor: '#fecaca', marginLeft: 'auto' }}
-              onClick={() => setUnlockModal(true)}
-              title="Let teachers change marks again"
-            >
-              🔓 Unlock
+            <button className="btn btn-ghost er-btn-quiet" onClick={() => setUnlockModal(true)} title="Open the whole exam again for every class">
+              🔓 Unlock exam
             </button>
           )}
         </div>
       </div>
 
-      {!exam.isLocked && exam.status === 'Open' && (
-        <div className="alert alert-warning" style={{ marginBottom: 24 }}>
-          ⚠️ This exam is currently OPEN. The results below may be incomplete or subject to change until finalized by the Class Teacher.
+      {!exam.isLocked && exam.status === 'Open' && doneCount < classResults.length && (
+        <div className="alert alert-warning" style={{ marginBottom: 16 }}>
+          ⚠️ Some classes are still entering or checking marks. Their results appear here once the class teacher finalizes them.
         </div>
       )}
 
-      {/* Summary Card for Internal Exams */}
-      {exam.examType === 'INTERNAL_EXAM' && (
-        <div className="data-card" style={{ marginBottom: 24, padding: 20 }}>
-          <h3 style={{ marginTop: 0, marginBottom: 12, color: '#0f172a' }}>Exam Summary</h3>
-          <div style={{ display: 'flex', gap: '32px', flexWrap: 'wrap' }}>
-            <div>
-              <span style={{ color: '#64748b', fontSize: '0.85rem', textTransform: 'uppercase' }}>Total Classes</span>
-              <div style={{ fontSize: '1.25rem', fontWeight: 600 }}>{classResults.length}</div>
-            </div>
-            <div>
-              <span style={{ color: '#64748b', fontSize: '0.85rem', textTransform: 'uppercase' }}>Total Students</span>
-              <div style={{ fontSize: '1.25rem', fontWeight: 600 }}>{classResults.reduce((acc, c) => acc + c.studentCount, 0)}</div>
-            </div>
-            <div style={{ flex: 1 }}>
-              <span style={{ color: '#64748b', fontSize: '0.85rem', textTransform: 'uppercase' }}>Class Breakdown</span>
-              <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', marginTop: 4 }}>
-                {classResults.map(cls => (
-                  <span key={cls.classId} style={{ background: '#f1f5f9', padding: '4px 12px', borderRadius: 16, fontSize: '0.9rem', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    {cls.className}: {cls.studentCount}
-                    {cls.status === 'Finalized' ? '✅' : '⏳'}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
+      {/* Whole exam at a glance */}
+      {multi && (
+        <div className="er-overview">
+          <div className="er-stat"><div className="er-stat-num">{doneCount}<span>/{classResults.length}</span></div><div className="er-stat-label">Classes finalized</div></div>
+          <div className="er-stat"><div className="er-stat-num">{totalStudents}</div><div className="er-stat-label">Students</div></div>
+          <div className="er-stat"><div className="er-stat-num">{schoolAvg !== null ? `${schoolAvg}%` : '—'}</div><div className="er-stat-label">School average</div></div>
+          <div className={`er-stat ${belowTotal ? 'er-stat-warn' : ''}`}><div className="er-stat-num">{belowTotal}</div><div className="er-stat-label">Students below pass mark</div></div>
         </div>
       )}
 
-      {/* Render tables per class */}
-      {classResults.map((cls, idx) => (
-        <div key={cls.classId} className="print-section" style={{ pageBreakBefore: idx > 0 ? 'always' : 'auto', marginBottom: 40 }}>
-          {exam.examType === 'INTERNAL_EXAM' && (
-            <h2 style={{ color: '#1e293b', marginBottom: 12, fontSize: '1.25rem', borderBottom: '2px solid #e2e8f0', paddingBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <span>{cls.className} <span style={{ color: '#64748b', fontSize: '1rem', fontWeight: 400 }}>— {cls.studentCount} Students</span></span>
-                <button className="btn btn-ghost btn-sm no-print" onClick={() => navigate(`/admin/classes/${cls.classId}?tab=reports&exam=${exam.id}`)}>📄 Report cards</button>
+      {/* Pick a class */}
+      {multi && (
+        <div className="er-tabs" role="tablist" aria-label="Classes">
+          {classResults.map(cls => (
+            <button key={cls.classId} role="tab" aria-selected={current?.classId === cls.classId}
+              className={`er-tab ${current?.classId === cls.classId ? 'er-tab-on' : ''} ${cls.status === 'Finalized' ? '' : 'er-tab-wait'}`}
+              onClick={() => pick(cls.classId)}>
+              <span className="er-tab-dot" aria-hidden="true">{cls.status === 'Finalized' ? '✓' : '⏳'}</span>
+              {cls.className}
+              <span className="er-tab-count">{cls.studentCount}</span>
+            </button>
+          ))}
+          <button role="tab" aria-selected={view === 'all'} className={`er-tab er-tab-all ${view === 'all' ? 'er-tab-on' : ''}`} onClick={() => pick('all')}>
+            All classes
+          </button>
+        </div>
+      )}
+
+      {/* The class(es) */}
+      {shown.map((cls) => {
+        const st = cls.status === 'Finalized' ? classStats(cls, passMark) : null;
+        const q = (view === 'all' ? '' : query).trim().toLowerCase();
+        const rows = cls.results
+          .filter(r => !q || r.student.name.toLowerCase().includes(q) || String(r.student.rollNumber) === q)
+          .sort((a, b) => {
+            if (sortBy === 'rank') return (b.percentage ?? -1) - (a.percentage ?? -1);
+            if (sortBy === 'name') return a.student.name.localeCompare(b.student.name);
+            return (Number(a.student.rollNumber) || 0) - (Number(b.student.rollNumber) || 0);
+          });
+        return (
+          <section key={cls.classId} className="er-class print-section">
+            <div className="er-class-head">
+              <div className="er-class-title">
+                <h2>{cls.className}</h2>
+                <span className="er-sub">{cls.studentCount} students · {cls.subjects.length} subjects</span>
+                {cls.status === 'Finalized'
+                  ? <span className="er-pill er-pill-green">✓ Finalized</span>
+                  : <span className="er-pill er-pill-amber">⏳ {cls.status === 'InProgress' ? 'Being checked' : 'Marks entry'}</span>}
               </div>
-              <div>
-                {cls.status === 'Finalized' ? (
-                  <span style={{ fontSize: '0.9rem', color: '#16a34a', fontWeight: 'bold' }}>✅ Finalized</span>
-                ) : (
-                  <span style={{ fontSize: '0.9rem', color: '#d97706', fontWeight: 'bold' }}>⏳ {cls.status}</span>
+              <div className="er-class-actions no-print">
+                <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/admin/classes/${cls.classId}?tab=reports&exam=${exam.id}`)}
+                  title="Download / print report cards and send results on WhatsApp">📄 Report cards</button>
+                {cls.status === 'Finalized' && sendBackButton(cls)}
+              </div>
+            </div>
+
+            {cls.status !== 'Finalized' ? (
+              <div className="er-wait">
+                ⏳ Waiting for the class teacher to finalize {cls.className}'s marks. The results show here after that.
+              </div>
+            ) : (
+              <>
+                <div className="er-class-stats no-print">
+                  <div><span>Class average</span><strong>{st.avg !== null ? `${st.avg}%` : '—'}</strong></div>
+                  <div><span>Top student</span><strong>{st.top ? `${st.top.student.name} · ${st.top.percentage}%` : '—'}</strong></div>
+                  <div className={st.below ? 'er-warn' : ''}><span>Below pass mark ({passMark}%)</span>
+                    <strong>{st.below ? `${st.below} student${st.below === 1 ? '' : 's'}` : 'None 🎉'}</strong>
+                    {st.belowSubjects.length > 0 && <em>{st.belowSubjects.map(b => `${b.name} ${b.n}`).join(' · ')}</em>}
+                  </div>
+                  <div className="er-grades"><span>Grades</span>
+                    <div>{st.grades.map(([g, n]) => <span key={g} className={`badge badge-${gradeTone(g)}`}>{g} × {n}</span>)}</div>
+                  </div>
+                </div>
+
+                {view !== 'all' && (
+                  <div className="er-tools no-print">
+                    <input className="form-input er-search" type="search" placeholder="🔍 Find a student (name or roll no.)"
+                      value={query} onChange={e => setQuery(e.target.value)} aria-label="Find a student" />
+                    <label className="er-sort">Sort by
+                      <select className="form-input" value={sortBy} onChange={e => setSortBy(e.target.value)}>
+                        <option value="roll">Roll no.</option>
+                        <option value="rank">Rank (highest first)</option>
+                        <option value="name">Name (A–Z)</option>
+                      </select>
+                    </label>
+                    <span className="er-hint">Red marks = below the pass mark · ✏️ to correct a student's marks</span>
+                  </div>
                 )}
-              </div>
-            </h2>
-          )}
-          
-          {cls.status !== 'Finalized' ? (
-            <div className="alert alert-warning" style={{ background: '#fffbeb', color: '#b45309', border: '1px solid #fcd34d', padding: 16, borderRadius: 8 }}>
-              ⏳ Waiting for Class Teacher to finalize marks for {cls.className}.
-            </div>
-          ) : (
-            <>
-            {(() => {
-              // Who is below the pass mark in each subject (absent "AB" is not counted)
-              const below = cls.subjects.map(sub => ({
-                name: sub.name,
-                n: cls.results.filter(r => typeof r.subjects[sub.id] === 'number' && Math.round((r.subjects[sub.id] / sub.maxMarks) * 100) < passMark).length,
-              })).filter(x => x.n > 0);
-              return (
-                <div className={`alert ${below.length ? 'alert-info' : 'alert-success'} no-print`} style={{ marginBottom: 10 }}><div>
-                  {below.length
-                    ? <>Below the pass mark ({passMark}%): {below.map(b => <strong key={b.name} style={{ marginRight: 10 }}>{b.name} {b.n}</strong>)} <span style={{ color: '#64748b' }}>· red marks in the table</span></>
-                    : <>✅ Every student is at or above the pass mark ({passMark}%) in every subject.</>}
-                </div></div>
-              );
-            })()}
-            <div className="data-card" style={{ overflowX: 'auto', margin: 0 }}>
-            <table className="data-table" style={{ whiteSpace: 'nowrap' }}>
-              <thead>
-                <tr>
-                  <th style={{ position: 'sticky', left: 0, background: '#f8fafc', zIndex: 10 }}>Roll No</th>
-                  <th style={{ position: 'sticky', left: '70px', background: '#f8fafc', zIndex: 10, borderRight: '2px solid #e2e8f0' }}>Student Name</th>
-                  {cls.subjects.map(sub => (
-                    <th key={sub.id} style={{ textAlign: 'center' }}>
-                      <div>{sub.name}</div>
-                      <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 500 }}>Max: {sub.maxMarks}</div>
-                      {sub.componentMaxMarks && (
-                        <div style={{ fontSize: '0.68rem', color: '#6d28d9', fontWeight: 500, whiteSpace: 'nowrap' }}>{partsSummary(sub.componentMaxMarks)}</div>
+
+                <div className="er-table-wrap">
+                  <table className="er-table">
+                    <thead>
+                      <tr>
+                        <th className="er-sticky er-c-rank">Rank</th>
+                        <th className="er-sticky er-c-student">Student</th>
+                        {cls.subjects.map(sub => (
+                          <th key={sub.id} className="er-num">
+                            <div>{sub.name}</div>
+                            <div className="er-max">/ {sub.maxMarks}</div>
+                            {sub.componentMaxMarks && <div className="er-parts">{partsSummary(sub.componentMaxMarks)}</div>}
+                          </th>
+                        ))}
+                        <th className="er-num er-sum">Total<div className="er-max">/ {cls.results[0]?.totalMaxMarks ?? ''}</div></th>
+                        <th className="er-num er-sum">%</th>
+                        <th className="er-num er-sum">Grade</th>
+                        <th className="er-num no-print">Edit</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => (
+                        <tr key={row.student.id}>
+                          <td className="er-sticky er-c-rank er-rank">{st.rankOf.get(row.student.id) ?? '—'}</td>
+                          <td className="er-sticky er-c-student">
+                            <div className="er-name">{row.student.name}</div>
+                            <div className="er-roll">Roll {row.student.rollNumber}</div>
+                          </td>
+                          {cls.subjects.map(sub => {
+                            const val = row.subjects[sub.id];
+                            const isFail = typeof val === 'number' && Math.round((val / sub.maxMarks) * 100) < passMark;
+                            return (
+                              <td key={sub.id} className={`er-num ${isFail ? 'er-fail' : ''} ${val === 'AB' ? 'er-ab' : ''}`}>
+                                {val !== null && val !== undefined ? val : '—'}
+                                {sub.componentMaxMarks && row.components?.[sub.id] && <div className="er-parts">{partsSummary(row.components[sub.id])}</div>}
+                              </td>
+                            );
+                          })}
+                          <td className="er-num er-sum er-strong">{row.totalMarks}</td>
+                          <td className={`er-num er-sum er-strong ${row.percentage < passMark ? 'er-fail' : row.percentage >= 80 ? 'er-good' : ''}`}>{row.percentage}%</td>
+                          <td className="er-num er-sum"><span className={`badge badge-${gradeTone(row.grade)}`}>{row.grade || '—'}</span></td>
+                          <td className="er-num no-print">
+                            <button className="btn btn-ghost btn-xs" onClick={() => setEditing(row.student.id)} title={`Correct ${row.student.name}'s marks`} aria-label={`Edit ${row.student.name}'s marks`}>✏️</button>
+                          </td>
+                        </tr>
+                      ))}
+                      {rows.length === 0 && (
+                        <tr><td colSpan={cls.subjects.length + 6} className="er-empty">
+                          {cls.results.length ? `No student matches “${query}”.` : 'No students in this class.'}
+                        </td></tr>
                       )}
-                    </th>
-                  ))}
-                  <th style={{ textAlign: 'center', background: '#f0f9ff' }}>Total</th>
-                  <th style={{ textAlign: 'center', background: '#f0f9ff' }}>Percentage</th>
-                  <th style={{ textAlign: 'center', background: '#f0f9ff' }}>Grade</th>
-                  <th className="no-print" style={{ textAlign: 'center' }}>Edit</th>
-                </tr>
-              </thead>
-              <tbody>
-                {cls.results.map((row) => (
-                  <tr key={row.student.id}>
-                    <td style={{ position: 'sticky', left: 0, background: 'white', zIndex: 1 }}>{row.student.rollNumber}</td>
-                    <td style={{ position: 'sticky', left: '70px', background: 'white', zIndex: 1, borderRight: '2px solid #e2e8f0', fontWeight: 500 }}>
-                      {row.student.name}
-                    </td>
-                    {cls.subjects.map(sub => {
-                      const val = row.subjects[sub.id];
-                      const isFail = val !== null && Math.round((val / sub.maxMarks) * 100) < passMark; // below the pass mark = fail grade
-                      return (
-                        <td key={sub.id} style={{ textAlign: 'center', color: isFail ? '#dc2626' : 'inherit', fontWeight: isFail ? 600 : 400 }}>
-                          {val !== null ? val : '—'}
-                          {sub.componentMaxMarks && row.components?.[sub.id] && (
-                            <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 400, whiteSpace: 'nowrap' }}>
-                              {partsSummary(row.components[sub.id])}
-                            </div>
-                          )}
-                        </td>
-                      );
-                    })}
-                    <td style={{ textAlign: 'center', background: '#f8fafc', fontWeight: 600 }}>{row.totalMarks} / {row.totalMaxMarks}</td>
-                    <td style={{ textAlign: 'center', background: '#f8fafc', fontWeight: 700, color: row.percentage >= 80 ? '#059669' : row.percentage < 40 ? '#dc2626' : '#1e3a8a' }}>
-                      {row.percentage}%
-                    </td>
-                    <td style={{ textAlign: 'center', background: '#f8fafc', fontWeight: 700 }}>
-                      <span className={`badge badge-${gradeTone(row.grade)}`}>
-                        {row.grade || '—'}
-                      </span>
-                    </td>
-                    <td className="no-print" style={{ textAlign: 'center' }}>
-                      <button className="btn btn-ghost btn-xs" onClick={() => setEditing(row.student.id)} title={`Correct ${row.student.name}'s marks`} aria-label={`Edit ${row.student.name}'s marks`}>✏️</button>
-                    </td>
-                  </tr>
-                ))}
-                {cls.results.length === 0 && (
-                  <tr>
-                    <td colSpan={cls.subjects.length + 6} style={{ textAlign: 'center', color: '#64748b', padding: 20 }}>
-                      No students found for this class.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-            </>
-          )}
-        </div>
-      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </section>
+        );
+      })}
 
       {savedNote && (
         <div className="alert alert-success no-print" style={{ position: 'fixed', bottom: 20, right: 20, zIndex: 50, maxWidth: 420 }} onClick={() => setSavedNote('')}>✓ {savedNote}</div>
@@ -472,7 +482,46 @@ export default function ExamResultsPage() {
         </div>
       )}
 
-      {/* Unlock Modal */}
+      {/* Send back for review */}
+      {sendBack && (
+        <div className="modal-overlay" onClick={() => !actioning && setSendBack(null)}>
+          <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 480 }}>
+            <div className="modal-header">
+              <h2 className="modal-title">↩️ Send {sendBack.className} back for review?</h2>
+              <button className="modal-close" onClick={() => setSendBack(null)}>✕</button>
+            </div>
+            <label className="form-label" htmlFor="sendback-to">Send to</label>
+            <select id="sendback-to" className="form-input" value={sendTo} onChange={e => setSendTo(e.target.value)} style={{ marginBottom: 10 }}>
+              <option value="">Class teacher (whole class)</option>
+              {sendBack.subjects.map(sub => <option key={sub.id} value={sub.id}>{sub.name} teacher (only {sub.name})</option>)}
+            </select>
+            <p style={{ margin: '0 0 12px', color: '#475569', fontSize: '0.92rem', lineHeight: 1.5 }}>
+              {sendTo ? (<>
+                Only <strong>{sendBack.subjects.find(x => String(x.id) === sendTo)?.name}</strong> of <strong>{sendBack.className}</strong> opens
+                again. Its teacher gets a notice, corrects the marks and sends them again; the class teacher is told too,
+                approves it and finalizes again. The other subjects stay approved.
+              </>) : (<>
+                Only <strong>{sendBack.className}</strong> opens again in <strong>{exam.name}</strong>. Its class teacher gets a
+                notice, can correct the marks or return a subject to its teacher, and then finalizes again.
+              </>)}
+              {' '}Other classes stay finalized. Results already shown to parents stay until it is finalized again.
+            </p>
+            <label className="form-label" htmlFor="sendback-reason">What is wrong?</label>
+            <textarea id="sendback-reason" className="form-input" rows={3} autoFocus
+              placeholder="e.g. Maths marks of roll 12 and 15 look wrong"
+              value={sendReason} onChange={e => setSendReason(e.target.value)} />
+            {sendErr && <div className="alert alert-error" style={{ marginTop: 10 }}>{sendErr}</div>}
+            <div className="modal-footer" style={{ marginTop: 18 }}>
+              <button className="btn btn-ghost" onClick={() => setSendBack(null)} disabled={actioning}>Cancel</button>
+              <button className="btn btn-primary" onClick={handleSendBack} disabled={actioning}>
+                {actioning ? <span className="spinner" /> : '↩️ Send back'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Unlock the whole exam */}
       {unlockModal && (
         <div className="modal-overlay" onClick={() => setUnlockModal(false)}>
           <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 450 }}>
@@ -482,7 +531,7 @@ export default function ExamResultsPage() {
             </div>
             <div className="confirm-body">
               <p className="confirm-icon">🔓</p>
-              <p className="confirm-msg">Revert <strong>{exam.name}</strong> back to Open?</p>
+              <p className="confirm-msg">Revert <strong>{exam.name}</strong> back to Open?{exam.isPublished ? ' Parents will stop seeing the results until you publish again.' : ''}</p>
               <p className="confirm-sub">
                 This is a safety hatch. It will revoke the Class Teacher's finalization and revert all approved marks back to "Submitted" status, allowing the Class Teacher to reject marks again. A notification will be sent to the Class Teacher.
               </p>

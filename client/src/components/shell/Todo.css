@@ -17,7 +17,7 @@
 .td-text strong { color: #0f172a; font-size: 0.93rem; }
 .td-text span { color: #64748b; font-size: 0.82rem; }
 .td-item .btn { flex: none; white-space: nowrap; }
-.td-more { margin-top: 8px; border: 0; background: none; color: #1e3a8a; font-weight: 700; cursor: pointer; font: inherit; font-size: 0.85rem; }
+.td-more { margin-top: 8px; border: 0; background: none; color: var(--brand); font-weight: 700; cursor: pointer; font: inherit; font-size: 0.85rem; }
 @media (max-width: 640px) {
   .td-item { flex-wrap: wrap; }
   .td-item .btn { width: 100%; justify-content: center; }

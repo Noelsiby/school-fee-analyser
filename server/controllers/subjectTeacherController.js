@@ -3,6 +3,7 @@ const prisma = require('../lib/prisma'); // shared, small pool
 const {
   partKeys, parseComponentMarks, sameComponentMarks, maxMarksUpdate, reconcileMarkOps,
 } = require('../lib/components');
+const { classFinalized } = require('../lib/examLock');
 
 // Fetch Open exams where the teacher has subject assignments
 exports.getExams = async (req, res) => {
@@ -13,11 +14,19 @@ exports.getExams = async (req, res) => {
       include: { class: true, subject: true }
     });
 
-    if (assignments.length === 0) {
+    // Safety net: a subject nobody is assigned to would otherwise reach no one.
+    // Its class teacher gets it, so the marks can still be entered.
+    const ownClasses = await prisma.class.findMany({
+      where: { classTeacherId: teacherId },
+      select: { id: true, subjects: { where: { teacherAssignments: { none: {} } }, select: { id: true } } },
+    });
+    const orphanIds = new Set(ownClasses.flatMap(c => c.subjects.map(sb => sb.id)));
+
+    if (assignments.length === 0 && orphanIds.size === 0) {
       return res.json({ exams: [] });
     }
 
-    const classIds = [...new Set(assignments.map(a => a.classId))];
+    const classIds = [...new Set([...assignments.map(a => a.classId), ...ownClasses.filter(c => c.subjects.length).map(c => c.id)])];
 
     const exams = await prisma.exam.findMany({
       where: {
@@ -46,7 +55,9 @@ exports.getExams = async (req, res) => {
         if (!classIds.includes(tClassId)) continue;
         const teacherClassAssignments = assignments.filter(a => a.classId === tClassId);
         const assignedSubjectIds = new Set(teacherClassAssignments.map(a => a.subjectId));
-        const examConfiguredSubjects = exam.subjectConfigs.filter(c => assignedSubjectIds.has(c.subjectId));
+        const examConfiguredSubjects = exam.subjectConfigs
+          .filter(c => assignedSubjectIds.has(c.subjectId) || (orphanIds.has(c.subjectId) && c.subject.classId === tClassId))
+          .map(c => (assignedSubjectIds.has(c.subjectId) ? c : { ...c, noTeacherAssigned: true }));
 
         if (examConfiguredSubjects.length > 0) {
           relevantExams.push({
@@ -139,6 +150,10 @@ exports.saveMarks = async (req, res) => {
     if (!exam) return res.status(404).json({ error: 'Exam not found' });
     if (exam.isLocked) return res.status(403).json({ error: 'Exam is locked. Marks cannot be edited.' });
     if (exam.status !== 'Open') return res.status(403).json({ error: 'Exam is not open for editing.' });
+    const subj = await prisma.subject.findUnique({ where: { id: Number(subjectId) }, select: { classId: true } });
+    if (subj && await classFinalized(prisma, examId, subj.classId)) {
+      return res.status(403).json({ error: 'This class’s marks are finalized. Marks cannot be edited.' });
+    }
 
     const maxMarks = exam.subjectConfigs[0]?.maxMarks || 100;
     const componentMaxMarks = exam.subjectConfigs[0]?.componentMaxMarks || null;

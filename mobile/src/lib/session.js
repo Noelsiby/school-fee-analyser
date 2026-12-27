@@ -2,7 +2,7 @@
 // which child is being viewed. Kept on the phone so the app stays signed in.
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { Platform } from 'react-native';
-import { api, setToken, setSignedOutHandler } from './api';
+import { api, setToken, setSignedOutHandler, loadServer, getServer, setServer, builtServer } from './api';
 import { getItem, setItem, removeItem } from './storage';
 import { registerForPush } from './notifications';
 
@@ -45,16 +45,21 @@ export function SessionProvider({ children }) {
     setSignedOutHandler(() => save(null));
     (async () => {
       try {
+        await loadServer();
         const raw = await getItem(KEY);
         if (raw) {
           const s = JSON.parse(raw);
+          // Signed in before the app could ask for the school: keep using the school it was built for
+          if (!getServer() && builtServer()) await setServer(builtServer());
           setToken(s.token);
           setSession(s);
-          try {
-            const me = await api('/me');
+          // Open the app at once from the saved login; refresh the list of children in the background
+          // (a sleeping server can take a minute to wake, and the app must not freeze meanwhile).
+          setReady(true);
+          api('/me').then(async (me) => {
             const childId = me.children.some((c) => c.id === s.childId) ? s.childId : me.children[0]?.id ?? null;
             await save({ ...s, phone: me.phone, children: me.children, childId });
-          } catch { /* offline: keep the saved list */ }
+          }).catch(() => { /* offline or slow: keep the saved list */ });
         }
       } finally {
         setReady(true);

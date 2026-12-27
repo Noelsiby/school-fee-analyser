@@ -25,7 +25,7 @@
 }
 
 /* Role-specific sidebar colors */
-.dashboard-admin    .sidebar { background: linear-gradient(180deg, #0f2260, #1E3A8A); }
+.dashboard-admin    .sidebar { background: linear-gradient(180deg, var(--brand-dark), var(--brand)); }
 .dashboard-classteacher .sidebar { background: linear-gradient(180deg, #022c22, #065f46); }
 .dashboard-subjectteacher .sidebar { background: linear-gradient(180deg, #4c1d95, #7c3aed); }
 
@@ -166,7 +166,7 @@
 .user-avatar {
   width: 28px; height: 28px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #1E3A8A, #2563eb);
+  background: linear-gradient(135deg, var(--brand), var(--brand-light));
   color: #F5B700;
   font-size: 0.85rem;
   font-weight: 700;
@@ -193,7 +193,7 @@
   gap: 14px;
   border: 1px solid #e2e8f0;
   box-shadow: 0 1px 4px rgba(0,0,0,0.05);
-  border-left: 4px solid var(--accent, #1E3A8A);
+  border-left: 4px solid var(--accent, var(--brand));
   transition: transform 0.15s, box-shadow 0.15s;
 }
 .stat-card:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgba(0,0,0,0.1); }

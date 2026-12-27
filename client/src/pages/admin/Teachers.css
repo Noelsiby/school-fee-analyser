@@ -11,7 +11,7 @@
 .tc-avatar { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; flex: none; }
 .tc-initial {
   display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.3rem;
-  background: linear-gradient(135deg, #1e3a8a, #2563eb); color: #fff;
+  background: linear-gradient(135deg, var(--brand), var(--brand-light)); color: #fff;
 }
 .tc-who { min-width: 0; display: grid; gap: 3px; }
 .tc-name { margin: 0; font-weight: 700; font-size: 1.02rem; color: #0f172a; }

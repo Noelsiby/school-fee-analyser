@@ -1,3 +1,4 @@
+:root { --brand: #1e3a8a; --brand-dark: #0f2260; --brand-light: #2563eb; --brand-soft: #eff6ff; }
 /* Global reset — App.css handles all theming */
 *, *::before, *::after {
   box-sizing: border-box;

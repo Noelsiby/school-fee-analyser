@@ -18,7 +18,7 @@ const { TOOLS, runTool } = require('../lib/assistantTools');
 
 const prisma = require('../lib/prisma'); // shared, small pool
 
-const SCHOOL_NAME = 'Matha English Medium School, Kaikalur';
+const { getSchool } = require('../lib/school');
 
 const MODEL = () => process.env.ASSISTANT_MODEL || 'claude-opus-5-5';
 const BUDGET_USD = () => Number(process.env.ASSISTANT_MONTHLY_BUDGET_USD) || 5;
@@ -41,7 +41,7 @@ const getClient = () => {
   return client;
 };
 
-const SYSTEM = `You are the assistant for the administrator of ${SCHOOL_NAME}, a school in Andhra Pradesh, India. You help them understand exam results: class performance, subjects, toppers, students who need help, and each student's progress.
+const systemFor = (school) => `You are the assistant for the administrator of ${school.name}${school.place ? `, ${school.place}` : ''}, a school in India. You help them understand exam results: class performance, subjects, toppers, students who need help, and each student's progress.
 
 How to answer:
 - Get every fact from the tools. Never guess or invent a mark, percentage, rank or name. If the tools don't have the information (for example attendance or fees, which this app does not record yet), say so plainly.
@@ -126,11 +126,12 @@ exports.ask = async (req, res) => {
     const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
     const messages = [...cleanHistory(req.body?.history), { role: 'user', content: `${question}\n\n(Today is ${today}.)` }];
 
+    const system = systemFor(await getSchool(prisma));
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       const response = await getClient().beta.messages.create({
         model,
         max_tokens: 16000,
-        system: SYSTEM,
+        system,
         tools: TOOLS,
         messages,
         thinking: { type: 'adaptive' },

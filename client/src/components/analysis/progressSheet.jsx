@@ -4,14 +4,14 @@
  */
 import { Document, Page, View, Text, Image, StyleSheet, Svg, Polyline, Line, Circle, pdf } from '@react-pdf/renderer';
 import schoolLogo from '../../assets/school-logo-report.jpg';
-import { SCHOOL } from '../../utils/school';
+import { SCHOOL, logoSrc, pdfBrand } from '../../utils/school';
 
-const NAVY = '#1e3a8a', GOLD = '#d4a017', INK = '#0f172a', MUTED = '#64748b', LINE = '#cbd5e1';
+const NAVY = pdfBrand(), GOLD = '#d4a017', INK = '#0f172a', MUTED = '#64748b', LINE = '#cbd5e1';
 
 const s = StyleSheet.create({
   page: { padding: 28, fontFamily: 'Helvetica', fontSize: 9, color: INK },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
-  logo: { width: 48, height: 53, marginRight: 10 },
+  logo: { width: 48, height: 53, marginRight: 10, objectFit: 'contain' },
   school: { flex: 1, alignItems: 'center' },
   schoolName: { fontFamily: 'Helvetica-Bold', fontSize: 15, color: NAVY },
   place: { fontSize: 8, color: MUTED, marginTop: 2 },
@@ -74,7 +74,7 @@ function Sheet({ student, analysis: a, notes }) {
     <Document title={`${student.name} — Progress Sheet`} author={SCHOOL.name}>
       <Page size="A4" style={s.page}>
         <View style={s.header}>
-          <Image src={schoolLogo} style={s.logo} />
+          <Image src={logoSrc(schoolLogo, true)} style={s.logo} />
           <View style={s.school}>
             <Text style={s.schoolName}>{SCHOOL.name.toUpperCase()}</Text>
             <Text style={s.place}>{SCHOOL.address}</Text>

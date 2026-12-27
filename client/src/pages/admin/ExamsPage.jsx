@@ -40,7 +40,7 @@ export default function ExamsPage() {
   // State for enhanced Edit modal
   const [editAccordion, setEditAccordion] = useState({ basic: true, classes: true, maxmarks: false });
   const [editEnrollments, setEditEnrollments] = useState([]); // local copy of enrollments
-  const [editSubjects, setEditSubjects] = useState({}); // { classId: [subjects] }
+  const [editOverview, setEditOverview] = useState(null); // { classes: [{ classId, className, locked, subjects: [...] }] }
   const [editMaxMarks, setEditMaxMarks] = useState({}); // { subjectId: maxMarks }
   const [addClassId, setAddClassId] = useState('');
   const [editActionError, setEditActionError] = useState('');
@@ -222,6 +222,19 @@ export default function ExamsPage() {
 
 
 
+  // Every subject of the exam's classes: is it in this exam, its max marks, who teaches it
+  const loadOverview = async (examId) => {
+    const o = await apiCall(`/api/admin/exams/${examId}/subjects`);
+    setEditOverview(o);
+    setEditMaxMarks(prev => {
+      const m = { ...prev };
+      o.classes.forEach(c => c.subjects.forEach(sub => {
+        if (m[sub.id] === undefined) m[sub.id] = initialMaxMarks(sub, sub.inExam ? savedMaxMarks(sub.config) : undefined);
+      }));
+      return m;
+    });
+  };
+
   const openRename = async (exam) => {
     setSelectedExam(exam);
     setForm({ name: exam.name, deadline: exam.deadline ? exam.deadline.split('T')[0] : '' });
@@ -235,40 +248,9 @@ export default function ExamsPage() {
     const enrollments = exam.enrollments || [];
     setEditEnrollments(enrollments);
 
-    // Load subjects per enrolled class for max marks
-    const subjects = {};
-    const maxMarks = {};
-    (exam.subjectConfigs || []).forEach(c => {
-      maxMarks[c.subjectId] = savedMaxMarks(c);
-    });
-    setEditMaxMarks(maxMarks);
-
-    if (exam.examType === 'INTERNAL_EXAM' && enrollments.length > 0) {
-      try {
-        const promises = enrollments.map(async (e) => {
-          const res = await apiCall(`/api/admin/subjects?classId=${e.classId}`);
-          subjects[e.classId] = res.subjects || [];
-          (res.subjects || []).forEach(s => {
-            maxMarks[s.id] = initialMaxMarks(s, maxMarks[s.id]);
-          });
-        });
-        await Promise.all(promises);
-      } catch (err) {
-        console.error(err);
-      }
-    } else if (exam.examType === 'CLASS_EXAM' && exam.classId) {
-      try {
-        const res = await apiCall(`/api/admin/subjects?classId=${exam.classId}`);
-        subjects[exam.classId] = res.subjects || [];
-        (res.subjects || []).forEach(s => {
-          maxMarks[s.id] = initialMaxMarks(s, maxMarks[s.id]);
-        });
-      } catch (err) {
-        console.error(err);
-      }
-    }
-    setEditSubjects(subjects);
-    setEditMaxMarks({ ...maxMarks });
+    setEditMaxMarks({});
+    setEditOverview(null);
+    try { await loadOverview(exam.id); } catch (err) { console.error(err); }
   };
 
   const handleRename = async (e) => {
@@ -290,7 +272,7 @@ export default function ExamsPage() {
     if (!selectedExam) return;
     setEditActionLoading(true); setEditActionError('');
     try {
-      const allSubjects = Object.values(editSubjects).flat();
+      const allSubjects = (editOverview?.classes || []).flatMap(c => c.subjects.filter(sub => sub.inExam));
       if (allSubjects.length === 0) {
         setEditActionError('No subjects to configure.');
         return;
@@ -315,13 +297,71 @@ export default function ExamsPage() {
       // Update local state
       const newEnrollment = res.enrollment;
       setEditEnrollments(prev => [...prev, newEnrollment]);
-      // Load subjects for new class
-      const subjRes = await apiCall(`/api/admin/subjects?classId=${addClassId}`);
-      setEditSubjects(prev => ({ ...prev, [addClassId]: subjRes.subjects }));
-      subjRes.subjects.forEach(s => {
-        setEditMaxMarks(prev => ({ ...prev, [s.id]: initialMaxMarks(s, prev[s.id]) }));
-      });
+      await loadOverview(selectedExam.id);
       setAddClassId('');
+      loadData();
+    } catch (err) {
+      setEditActionError(err.message);
+    } finally {
+      setEditActionLoading(false);
+    }
+  };
+
+  // Take one subject out of THIS exam (it stays in the class). Asks again if marks are already entered.
+  const handleRemoveSubject = async (sub, className) => {
+    if (!selectedExam) return;
+    if (!window.confirm(`Remove ${sub.name} (${className}) from this exam?\n\nIt stays in the class and can be added back any time.`)) return;
+    setEditActionLoading(true); setEditActionError('');
+    try {
+      try {
+        await apiCall(`/api/admin/exams/${selectedExam.id}/subjects/${sub.id}`, { method: 'DELETE' });
+      } catch (err) {
+        if (!err.data?.needsForce) throw err;
+        if (!window.confirm(`${err.data.marks} mark(s) are already entered for ${sub.name}.\n\nRemoving it will DELETE those marks. Continue?`)) return;
+        await apiCall(`/api/admin/exams/${selectedExam.id}/subjects/${sub.id}?force=1`, { method: 'DELETE' });
+      }
+      await loadOverview(selectedExam.id);
+      setConfigSuccess([`${sub.name} removed from the exam`]); setTimeout(() => setConfigSuccess([]), 4000);
+      loadData();
+    } catch (err) {
+      setEditActionError(err.message);
+    } finally {
+      setEditActionLoading(false);
+    }
+  };
+
+  // Same subject, every class of this exam, in one click
+  const handleRemoveEverywhere = async (name, n) => {
+    if (!selectedExam) return;
+    if (!window.confirm(`Remove ${name} from this exam in all ${n} classes?\n\nIt stays in the classes and can be added back any time.`)) return;
+    setEditActionLoading(true); setEditActionError('');
+    try {
+      let r;
+      try {
+        r = await apiCall(`/api/admin/exams/${selectedExam.id}/subjects/remove-everywhere`, { method: 'POST', body: { name } });
+      } catch (err) {
+        if (!err.data?.needsForce) throw err;
+        if (!window.confirm(`${err.data.marks} mark(s) are already entered for ${name}.\n\nRemoving it will DELETE those marks. Continue?`)) return;
+        r = await apiCall(`/api/admin/exams/${selectedExam.id}/subjects/remove-everywhere`, { method: 'POST', body: { name, force: true } });
+      }
+      await loadOverview(selectedExam.id);
+      const note = r.skipped?.length ? ` (skipped, already finalized: ${r.skipped.map(x => x.class).join(', ')})` : '';
+      setConfigSuccess([`${name} removed from ${r.removed.length} class(es)${note}`]); setTimeout(() => setConfigSuccess([]), 6000);
+      loadData();
+    } catch (err) {
+      setEditActionError(err.message);
+    } finally {
+      setEditActionLoading(false);
+    }
+  };
+
+  const handleAddSubject = async (sub) => {
+    if (!selectedExam) return;
+    setEditActionLoading(true); setEditActionError('');
+    try {
+      await apiCall(`/api/admin/exams/${selectedExam.id}/max-marks`, { method: 'PUT', body: { configs: [toConfigPayload(sub, editMaxMarks[sub.id])] } });
+      await loadOverview(selectedExam.id);
+      setConfigSuccess([`${sub.name} added to the exam`]); setTimeout(() => setConfigSuccess([]), 4000);
       loadData();
     } catch (err) {
       setEditActionError(err.message);
@@ -433,7 +473,7 @@ export default function ExamsPage() {
               .map(exam => {
                 const isConfigured = exam.subjectConfigs.length > 0;
                 const isInternal = exam.examType === 'INTERNAL_EXAM';
-                const canPublish = !exam.isPublished && (exam.status === 'Closed' || exam.status === 'Open');
+                const canPublish = !exam.isPublished && exam.status === 'Closed';
                 const classList = isInternal
                   ? (exam.enrollments || []).map(e => ({ id: e.class.id, name: e.class.name, done: e.status === 'Finalized' || exam.status === 'Closed' }))
                   : exam.class ? [{ id: exam.class.id, name: exam.class.name, done: exam.status === 'Closed' }] : [];
@@ -467,6 +507,11 @@ export default function ExamsPage() {
                       </div>
                     )}
                     {exam.status === 'Draft' && <div className="ex-step">👉 {step}</div>}
+                    {exam.noTeacher?.length > 0 && (
+                      <div className="ex-step" style={{ color: '#b91c1c', background: '#fef2f2' }}>
+                        ⚠ No teacher assigned for: {exam.noTeacher.map(n => `${n.subject}${n.classes > 1 ? ` (${n.classes} classes)` : ''}`).join(', ')}. Nobody can enter these marks yet. Assign a teacher under Subjects, or remove the subject from this exam (Edit).
+                      </div>
+                    )}
 
                     <div className="ex-chips">
                       {classList.map(c => (
@@ -658,51 +703,86 @@ export default function ExamsPage() {
                         ⚠️ Changing max marks after teachers have entered marks will affect percentage calculations.
                       </div>
                     )}
-                    {Object.keys(editSubjects).length > 1 && (
-                      <ApplyAllBar
-                        label="Set all classes to same marks:"
-                        subjects={Object.values(editSubjects).flat()}
-                        setValues={setEditMaxMarks}
-                      />
-                    )}
-                    {Object.keys(editSubjects).length === 0 ? (
-                      <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>No subjects loaded. Try closing and reopening this modal.</p>
+                    {!editOverview ? (
+                      <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>Loading subjects…</p>
+                    ) : editOverview.classes.length === 0 ? (
+                      <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>No classes in this exam yet.</p>
                     ) : (
-                      Object.entries(editSubjects).map(([classId, subjects]) => {
-                        const classEnroll = editEnrollments.find(e => e.classId === Number(classId));
-                        const cls = classEnroll?.class;
-                        const singleClass = selectedExam.examType === 'CLASS_EXAM';
-                        return (
-                          <div key={classId} style={{ marginBottom: 16 }}>
-                            {!singleClass && (
-                              <p style={{ fontWeight: 600, fontSize: '0.88rem', color: '#0f172a', marginBottom: 8 }}>
-                                🏫 {cls?.name || `Class #${classId}`}
-                              </p>
-                            )}
-                            <ApplyAllBar
-                              compact
-                              label={singleClass ? 'Set all subjects to same marks:' : `${cls?.name || 'This class'} only:`}
-                              subjects={subjects}
-                              setValues={setEditMaxMarks}
-                            />
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                              {subjects.map(sub => (
-                                <div key={sub.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', background: '#f8fafc', borderRadius: 6, border: '1px solid #e2e8f0' }}>
-                                  <span style={{ fontSize: '0.88rem', fontWeight: 500 }}>
-                                    {sub.name}
-                                    {hasParts(sub) && <span style={{ display: 'block', fontSize: '0.72rem', color: '#6d28d9' }}>{partsLabel(sub.components)}</span>}
-                                  </span>
-                                  <MaxMarksField
-                                    subject={sub}
-                                    value={editMaxMarks[sub.id]}
-                                    onChange={v => setEditMaxMarks(prev => ({ ...prev, [sub.id]: v }))}
-                                  />
-                                </div>
-                              ))}
+                      <>
+                        {editOverview.classes.length > 1 && (
+                          <ApplyAllBar
+                            label="Set all classes to same marks:"
+                            subjects={editOverview.classes.flatMap(c => c.subjects.filter(x => x.inExam))}
+                            setValues={setEditMaxMarks}
+                          />
+                        )}
+                        {(() => {
+                          const byName = {};
+                          editOverview.classes.forEach(c => c.subjects.forEach(x => {
+                            if (!x.inExam) return;
+                            const k = x.name.trim().toLowerCase();
+                            (byName[k] = byName[k] || { name: x.name, n: 0 }).n += 1;
+                          }));
+                          const multi = Object.values(byName).filter(x => x.n > 1);
+                          if (!multi.length) return null;
+                          return (
+                            <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '8px 10px', marginBottom: 12, background: '#fff' }}>
+                              <p style={{ fontWeight: 600, fontSize: '0.82rem', marginBottom: 6 }}>🗑 Remove a subject from every class at once</p>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                {multi.map(x => (
+                                  <button key={x.name} type="button" className="btn btn-ghost btn-sm" disabled={editActionLoading}
+                                    onClick={() => handleRemoveEverywhere(x.name, x.n)}>{x.name} · {x.n} classes ✕</button>
+                                ))}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })
+                          );
+                        })()}
+                        {editOverview.classes.map(cls => {
+                          const singleClass = selectedExam.examType === 'CLASS_EXAM';
+                          return (
+                            <div key={cls.classId} style={{ marginBottom: 16 }}>
+                              {!singleClass && <p style={{ fontWeight: 600, fontSize: '0.88rem', color: '#0f172a', marginBottom: 8 }}>🏫 {cls.className}</p>}
+                              {cls.locked && <p style={{ fontSize: '0.78rem', color: '#92400e', marginBottom: 6 }}>🔒 Finalized: send it back to the teacher before changing its subjects.</p>}
+                              <ApplyAllBar
+                                compact
+                                label={singleClass ? 'Set all subjects to same marks:' : `${cls.className} only:`}
+                                subjects={cls.subjects.filter(x => x.inExam)}
+                                setValues={setEditMaxMarks}
+                              />
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                {cls.subjects.map(sub => (
+                                  <div key={sub.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', padding: '6px 10px', background: sub.inExam ? '#f8fafc' : '#fffbeb', borderRadius: 6, border: `1px solid ${sub.inExam ? '#e2e8f0' : '#fde68a'}`, opacity: sub.inExam ? 1 : 0.9 }}>
+                                    <span style={{ fontSize: '0.88rem', fontWeight: 500, minWidth: 140 }}>
+                                      {sub.name}
+                                      {hasParts(sub) && <span style={{ display: 'block', fontSize: '0.72rem', color: '#6d28d9' }}>{partsLabel(sub.components)}</span>}
+                                      <span style={{ display: 'block', fontSize: '0.72rem', color: sub.teachers.length ? '#475569' : '#b91c1c', fontWeight: 600 }}>
+                                        {sub.teachers.length ? `👩‍🏫 ${sub.teachers.join(', ')}` : '⚠ No teacher assigned: nobody can enter its marks'}
+                                      </span>
+                                      {!sub.inExam && <span style={{ display: 'block', fontSize: '0.72rem', color: '#92400e' }}>Not in this exam</span>}
+                                    </span>
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                      {sub.inExam && (
+                                        <MaxMarksField subject={sub} value={editMaxMarks[sub.id]} onChange={v => setEditMaxMarks(prev => ({ ...prev, [sub.id]: v }))} />
+                                      )}
+                                      {sub.inExam ? (
+                                        <button type="button" className="btn btn-ghost btn-sm" disabled={editActionLoading || cls.locked}
+                                          title={sub.marks ? `${sub.marks} mark(s) entered` : 'Remove from this exam'}
+                                          onClick={() => handleRemoveSubject(sub, cls.className)}>🗑 Remove</button>
+                                      ) : (
+                                        <button type="button" className="btn btn-ghost btn-sm" disabled={editActionLoading || cls.locked}
+                                          onClick={() => handleAddSubject(sub)}>＋ Add to exam</button>
+                                      )}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })}
+                        <p style={{ fontSize: '0.78rem', color: '#64748b', margin: '4px 0 8px' }}>
+                          Teachers see a subject only when a teacher is assigned to it: School setup → Subjects.
+                        </p>
+                      </>
                     )}
                     <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
                       <button

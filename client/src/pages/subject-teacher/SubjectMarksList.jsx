@@ -61,7 +61,9 @@ export default function SubjectMarksList() {
                 {exam.teacherSubjects.map((config) => (
                   <button key={config.subjectId} className="st-subject"
                     onClick={() => navigate(`/subject-teacher/exams/${exam.id}/subjects/${config.subjectId}/marks`)}>
-                    <span className="st-subject-name">📚 {config.subject.name}</span>
+                    <span className="st-subject-name">📚 {config.subject.name}
+                      {config.noTeacherAssigned && <small style={{ display: 'block', fontWeight: 500, color: '#92400e' }} title="No subject teacher is assigned, so the class teacher enters these marks">No subject teacher assigned</small>}
+                    </span>
                     <span className="st-subject-max">out of {config.maxMarks}</span>
                     <span className="st-subject-go">{exam.status === 'Open' ? 'Enter marks →' : 'View →'}</span>
                   </button>

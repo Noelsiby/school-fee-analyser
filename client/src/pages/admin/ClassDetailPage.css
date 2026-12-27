@@ -55,10 +55,10 @@
   transition: all 0.15s;
   font-family: 'Inter', sans-serif;
 }
-.detail-tab-btn:hover { color: #1E3A8A; }
+.detail-tab-btn:hover { color: var(--brand); }
 .detail-tab-btn.active {
-  color: #1E3A8A;
-  border-bottom-color: #1E3A8A;
+  color: var(--brand);
+  border-bottom-color: var(--brand);
   font-weight: 600;
 }
 
@@ -86,7 +86,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #1E3A8A;
+  background: var(--brand);
   color: #fff;
   font-size: 0.68rem;
   font-weight: 700;
@@ -130,7 +130,7 @@
 }
 .teacher-big-avatar {
   width: 48px; height: 48px;
-  background: #1E3A8A;
+  background: var(--brand);
   color: #fff;
   border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
@@ -169,7 +169,7 @@
 }
 .chip-avatar {
   width: 24px; height: 24px;
-  background: #1E3A8A;
+  background: var(--brand);
   color: #fff;
   border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
@@ -195,7 +195,7 @@
 }
 .class-card:hover {
   box-shadow: 0 4px 20px rgba(30,58,138,0.1);
-  border-color: #1E3A8A;
+  border-color: var(--brand);
 }
 .class-card-header {
   display: flex;
@@ -212,7 +212,7 @@
   border-top: 1px solid #e2e8f0;
 }
 .stat-item { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.stat-number { font-size: 1.3rem; font-weight: 700; color: #1E3A8A; }
+.stat-number { font-size: 1.3rem; font-weight: 700; color: var(--brand); }
 .stat-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; }
 
 /* Badge extras */

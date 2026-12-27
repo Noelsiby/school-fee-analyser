@@ -2,6 +2,8 @@ const { Prisma } = require('@prisma/client');
 const prisma = require('../lib/prisma'); // shared, small pool
 const { gradeFor } = require('../lib/grades');
 const { snapshotClass } = require('../lib/snapshots');
+const { classFinalized } = require('../lib/examLock');
+const { notConductedIds } = require('../lib/examSubjects');
 const { partKeys, parseComponentMarks, sameComponentMarks, maxMarksUpdate, reconcileMarkOps } = require('../lib/components');
 
 // Fetch exams for classes the teacher manages
@@ -48,6 +50,11 @@ exports.getExams = async (req, res) => {
       include: { student: true }
     });
 
+    const assignedRows = await prisma.teacherSubjectAssignment.findMany({
+      where: { classId: { in: classIds } }, select: { subjectId: true },
+    });
+    const assignedIds = new Set(assignedRows.map((a) => a.subjectId));
+
     const flattenedExams = [];
     for (const exam of exams) {
       const isInternal = exam.examType === 'INTERNAL_EXAM';
@@ -60,7 +67,10 @@ exports.getExams = async (req, res) => {
         const studentCount = studentsInClass.length;
         const studentIds = studentsInClass.map(s => s.id);
         
-        const classConfigs = exam.subjectConfigs.filter(c => c.subject.classId === cls.id);
+        const allConfigs = exam.subjectConfigs.filter(c => c.subject.classId === cls.id);
+        const skipIds = notConductedIds(allConfigs, assignedIds, marks.filter(m => m.examId === exam.id));
+        const classConfigs = allConfigs.filter(c => !skipIds.has(c.subjectId));
+        const notConducted = allConfigs.filter(c => skipIds.has(c.subjectId)).map(c => c.subject.name);
         const subjectReviews = classConfigs.map(config => {
           const subjectMarks = marks.filter(m => m.examId === exam.id && m.subjectId === config.subjectId && studentIds.includes(m.studentId));
           
@@ -89,7 +99,8 @@ exports.getExams = async (req, res) => {
           ...exam, 
           class: cls, 
           targetClassId: cls.id,
-          subjectReviews 
+          subjectReviews,
+          notConducted
         });
       }
     }
@@ -164,7 +175,10 @@ exports.getExamReview = async (req, res) => {
       }).filter(Boolean)
     );
 
-    const classConfigs = exam.subjectConfigs.filter(c => c.subject.classId === Number(classId));
+    const allConfigs = exam.subjectConfigs.filter(c => c.subject.classId === Number(classId));
+    const skipIds = notConductedIds(allConfigs, new Set(examClass.teacherAssignments.map(a => a.subjectId)), marks);
+    const classConfigs = allConfigs.filter(c => !skipIds.has(c.subjectId));
+    const notConducted = allConfigs.filter(c => skipIds.has(c.subjectId)).map(c => c.subject.name);
     const subjectReviews = classConfigs.map(config => {
       const subjectId = config.subjectId;
       const subjectMarks = marks.filter(m => m.subjectId === subjectId);
@@ -222,7 +236,8 @@ exports.getExamReview = async (req, res) => {
     res.json({
       exam: { id: exam.id, name: exam.name, status: exam.status, isLocked },
       class: { id: examClass.id, name: examClass.name },
-      subjectReviews
+      subjectReviews,
+      notConducted
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -405,7 +420,7 @@ exports.editMark = async (req, res) => {
       return res.status(403).json({ error: 'Unauthorized to edit this mark.' });
     }
 
-    if (existingMark.exam.isLocked) {
+    if (await classFinalized(prisma, existingMark.examId, existingMark.subject.classId)) {
       return res.status(400).json({ error: 'Exam is locked.' });
     }
 
@@ -493,6 +508,9 @@ exports.approveMarks = async (req, res) => {
     if (!subject || subject.class.classTeacherId !== teacherId) {
       return res.status(403).json({ error: 'Unauthorized' });
     }
+    if (await classFinalized(prisma, examId, subject.classId)) {
+      return res.status(400).json({ error: 'This class is finalized. Ask the admin to send it back for review first.' });
+    }
 
     await prisma.mark.updateMany({
       where: {
@@ -529,6 +547,9 @@ exports.rejectMarks = async (req, res) => {
 
     if (!subject || subject.class.classTeacherId !== teacherId) {
       return res.status(403).json({ error: 'Unauthorized' });
+    }
+    if (await classFinalized(prisma, examId, subject.classId)) {
+      return res.status(400).json({ error: 'This class is finalized. Ask the admin to send it back for review first.' });
     }
 
     await prisma.mark.updateMany({
@@ -594,14 +615,29 @@ exports.finalizeExam = async (req, res) => {
       }
     });
 
-    const classConfigs = exam.subjectConfigs.filter(c => c.subject.classId === Number(classId));
+    const allConfigs = exam.subjectConfigs.filter(c => c.subject.classId === Number(classId));
+    const assigned = await prisma.teacherSubjectAssignment.findMany({ where: { classId: Number(classId) }, select: { subjectId: true } });
+    const skipIds = notConductedIds(allConfigs, new Set(assigned.map(a => a.subjectId)), marks);
+    const classConfigs = allConfigs.filter(c => !skipIds.has(c.subjectId));
     const studentCount = examClass.students.length;
     const requiredMarksCount = studentCount * classConfigs.length;
 
     const approvedCount = marks.filter(m => m.status === 'Approved').length;
 
+    if (classConfigs.length === 0) {
+      return res.status(400).json({ error: 'No subject has marks yet, so there is nothing to finalize.' });
+    }
     if (approvedCount < requiredMarksCount) {
       return res.status(400).json({ error: 'Cannot finalize until all students have approved marks for all subjects.' });
+    }
+
+    // Subjects that were never examined drop out of this exam, so totals and percentages ignore them
+    if (skipIds.size) {
+      const ids = [...skipIds];
+      await prisma.$transaction([
+        prisma.examSubjectConfig.deleteMany({ where: { examId: Number(id), subjectId: { in: ids } } }),
+        prisma.exam.update({ where: { id: Number(id) }, data: { skippedSubjectIds: [...new Set([...(exam.skippedSubjectIds || []), ...ids])] } }),
+      ]);
     }
 
     if (exam.examType === 'INTERNAL_EXAM') {

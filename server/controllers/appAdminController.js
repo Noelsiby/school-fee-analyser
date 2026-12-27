@@ -21,7 +21,7 @@ async function appSettings() {
   const row = await prisma.appSetting.findUnique({ where: { key: SETTING_KEY } });
   // downloadUrl: the page parents open (QR slips, WhatsApp). apkUrl: the app file itself.
   // latestVersion: newest app version; older apps show "New version available".
-  return { downloadUrl: '', apkUrl: '', latestVersion: '', ...(row?.value || {}) };
+  return { downloadUrl: '', apkUrl: '', latestVersion: '', latestBuild: '', ...(row?.value || {}) };
 }
 
 const joinNames = (names) => (names.length <= 1 ? names[0] || '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
@@ -100,6 +100,11 @@ exports.saveSettings = async (req, res) => {
     if (v && !/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v)) return res.status(400).json({ error: 'The version looks like 1.0.0' });
     changes.latestVersion = v;
   }
+  if (body.latestBuild !== undefined) {
+    const v = String(body.latestBuild ?? '').trim();
+    if (v && !/^\d{1,5}$/.test(v)) return res.status(400).json({ error: 'The build number is a whole number, like 3' });
+    changes.latestBuild = v;
+  }
   try {
     const value = { ...(await appSettings()), ...changes };
     await prisma.appSetting.upsert({ where: { key: SETTING_KEY }, create: { key: SETTING_KEY, value }, update: { value } });
@@ -110,9 +115,9 @@ exports.saveSettings = async (req, res) => {
 // ── GET /api/app/version (public) — the download page and the app's "New version available" check ──
 exports.publicVersion = async (req, res) => {
   try {
-    const { apkUrl, latestVersion } = await appSettings();
+    const { apkUrl, latestVersion, latestBuild } = await appSettings();
     res.set('Cache-Control', 'no-store');
-    res.json({ apkUrl, latestVersion });
+    res.json({ apkUrl, latestVersion, latestBuild: latestBuild ? Number(latestBuild) : 0 });
   } catch (err) { fail(res, err); }
 };
 

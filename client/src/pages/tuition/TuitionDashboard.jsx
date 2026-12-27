@@ -7,6 +7,7 @@ import { rupees, monthLabel } from './tuition';
 import '../admin/admin.css';
 import '../admin/AdminHome.css';
 import './Tuition.css';
+import { SCHOOL } from '../../utils/school';
 
 /** Tuition → Dashboard: this month's fees at a glance and what to do next. */
 export default function TuitionDashboard() {
@@ -23,7 +24,7 @@ export default function TuitionDashboard() {
         <div>
           <p className="db-date">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })}</p>
           <h1 className="db-hello">Welcome, {user?.name?.split(' ').slice(0, 2).join(' ') || 'Tuition'} 👋</h1>
-          <p className="db-sub">Matha School tuition: students, fees and messages in one place.</p>
+          <p className="db-sub">{SCHOOL.shortName} tuition: students, fees and messages in one place.</p>
         </div>
         <div className="db-actions">
           <button className="db-action" onClick={() => navigate('/tuition/fees')}><span>💰</span>Fees</button>

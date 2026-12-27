@@ -1,7 +1,7 @@
 import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer';
 import schoolLogo from '../../assets/school-logo-report.jpg'; // small JPEG copy so multi-page PDFs stay light
 import watermarkLogo from '../../assets/school-logo-watermark.jpg'; // pale black-and-white logo for the page centre
-import { SCHOOL } from '../../utils/school';
+import { SCHOOL, logoSrc, pdfBrand } from '../../utils/school';
 
 /*
  * Progress report PDF: one page per student, on any paper size in PAPER_SIZES.
@@ -21,7 +21,7 @@ const [A4_W, A4_H] = PAPER_SIZES.A4.size;
 
 // Print-friendly: all text in one near-black ink (clear on black-and-white printers),
 // one font (Helvetica), dark lines. Navy is only used for the table header background.
-const NAVY = '#1e3a8a';
+const NAVY = pdfBrand(); // the school's colour
 const GOLD = '#b8860b';
 const INK = '#111111';
 const MUTED = INK;
@@ -36,7 +36,7 @@ const BASE = {
 
   // Header
   header: { flexDirection: 'row', alignItems: 'center', paddingBottom: 8 },
-  logo: { width: 84, height: 94, marginRight: 4 },
+  logo: { width: 84, height: 94, marginRight: 4, objectFit: 'contain' },
   schoolBlock: { flex: 1, alignItems: 'center', paddingHorizontal: 6 },
   schoolName: { fontFamily: 'Helvetica-Bold', fontSize: 20, color: INK, letterSpacing: 0.1, textAlign: 'center' },
   schoolPlace: { fontFamily: 'Helvetica-Bold', fontSize: 10.5, color: INK, marginTop: 3, textAlign: 'center' },
@@ -106,34 +106,33 @@ const BASE = {
   progressLabel: { fontFamily: 'Helvetica-Bold', color: INK, fontSize: 7.5, letterSpacing: 0.6 },
 };
 
-// Classes with many subjects: slightly tighter rows and spacing so the whole card
-// (signatures and footer included) stays on one page. Text sizes barely change.
-const COMPACT = {
+// Classes with many subjects (e.g. Class 8 and 9): the same card, a little tighter, so it still
+// fits on one page. Only spacing shrinks (row height, gaps, signature space); the fonts stay.
+// Classes with up to ROOMY subjects keep the normal layout.
+const ROOMY = 6;
+const TIGHT = {
   header: { paddingBottom: 4 },
-  logo: { width: 72, height: 80, marginRight: 4 },
-  logoSpace: { width: 76 },
-  titleRow: { marginBottom: 6 },
+  logo: { width: 76, height: 85 },
   goldRule: { marginBottom: 5 },
+  titleRow: { marginBottom: 6 },
   bio: { padding: 6, paddingBottom: 3, marginBottom: 6 },
-  photoBox: { width: 66, height: 80 },
-  photo: { width: 64, height: 78 },
+  photoBox: { width: 68, height: 82 },
+  photo: { width: 66, height: 80 },
   field: { marginBottom: 2 },
   fieldWide: { marginBottom: 2 },
   table: { marginBottom: 7 },
-  tr: { minHeight: 19 },
-  th: { paddingVertical: 4 },
-  td: { paddingVertical: 3.5 },
-  totalRow: { minHeight: 22 },
+  th: { paddingVertical: 3.5 },
+  td: { paddingVertical: 3 },
   totalText: { paddingVertical: 4 },
   summary: { marginBottom: 6 },
   card: { paddingVertical: 4 },
   twoCol: { marginBottom: 4 },
-  blankRow: { minHeight: 17 },
   remarkLine: { height: 17 },
   signatures: { marginTop: 22 },
   footer: { marginTop: 8 },
 };
-const COMPACT_FROM = 7; // subjects
+// Even more subjects: the rows get a little shorter still.
+const TIGHTER = { ...TIGHT, td: { paddingVertical: 2 }, th: { paddingVertical: 3 }, signatures: { marginTop: 16 } };
 
 // Style values that are not sizes, so they must not be scaled.
 const UNSCALED = new Set(['flex', 'opacity']);
@@ -142,18 +141,20 @@ const scaleStyle = (style, k) =>
 
 const stylesCache = {};
 /** Styles for a paper size: the A4 design scaled so it fits the page. */
-function stylesFor(paper, compact) {
-  const key = `${paper}${compact ? '-compact' : ''}`;
+function stylesFor(paper, subjectCount = 0) {
+  const fit = subjectCount > ROOMY + 3 ? 'tighter' : subjectCount > ROOMY ? 'tight' : 'normal';
+  const key = `${paper}:${fit}`;
   if (!stylesCache[key]) {
+    const extra = fit === 'tighter' ? TIGHTER : fit === 'tight' ? TIGHT : {};
+    const base = Object.fromEntries(Object.entries(BASE).map(([name, st]) => [name, { ...st, ...extra[name] }]));
     const [w, h] = (PAPER_SIZES[paper] || PAPER_SIZES.A4).size;
     const k = Math.min(w / A4_W, h / A4_H);
-    const wmW = 330 * k, wmH = wmW * (466 / 420); // watermark image is 420×466
+    const wmW = 330 * k, wmH = SCHOOL.logo ? wmW : wmW * (466 / 420); // the built-in watermark image is 420×466; an uploaded logo is fitted into a square
     stylesCache[key] = {
       size: [w, h],
       s: StyleSheet.create({
-        ...Object.fromEntries(Object.entries(BASE).map(([name, st]) =>
-          [name, scaleStyle(compact && COMPACT[name] ? { ...st, ...COMPACT[name] } : st, k)])),
-        watermark: { position: 'absolute', width: wmW, height: wmH, left: (w - wmW) / 2, top: (h - wmH) / 2 },
+        ...Object.fromEntries(Object.entries(base).map(([name, st]) => [name, scaleStyle(st, k)])),
+        watermark: { position: 'absolute', width: wmW, height: wmH, left: (w - wmW) / 2, top: (h - wmH) / 2, objectFit: 'contain', opacity: SCHOOL.logo ? 0.07 : 1 },
       }),
     };
   }
@@ -234,16 +235,16 @@ function Attendance({ s, result }) {
 }
 
 function StudentPage({ report, result, generatedOn, paper }) {
-  const { s, size } = stylesFor(paper, report.subjects.length >= COMPACT_FROM);
+  const { s, size } = stylesFor(paper, report.subjects.length);
   const st = result.student;
   return (
     <Page size={size} style={s.page}>
       {/* Pale school logo in the middle of the page, behind everything */}
-      <Image src={watermarkLogo} style={s.watermark} fixed />
+      <Image src={logoSrc(watermarkLogo, true)} style={s.watermark} fixed />
 
       {/* Header */}
       <View style={s.header}>
-        <Image src={schoolLogo} style={s.logo} />
+        <Image src={logoSrc(schoolLogo, true)} style={s.logo} />
         <View style={s.schoolBlock}>
           <Text style={s.schoolName}>{SCHOOL.name.toUpperCase()}</Text>
           <Text style={s.schoolPlace}>{SCHOOL.address}</Text>

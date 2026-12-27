@@ -2,6 +2,7 @@ import { useAuth, getRolePath } from '../../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import schoolLogo from '../../assets/school-logo.png';
 import './Dashboard.css';
+import { SCHOOL, logoSrc } from '../../utils/school';
 
 export default function AdminDashboard() {
   const { user, logout, switchRole } = useAuth();
@@ -14,9 +15,9 @@ export default function AdminDashboard() {
     <div className="dashboard-root dashboard-admin">
       <aside className="sidebar">
         <div className="sidebar-brand">
-          <img src={schoolLogo} alt="Matha School" className="sidebar-logo-img" />
+          <img src={logoSrc(schoolLogo)} alt={SCHOOL.shortName} className="sidebar-logo-img" />
           <div>
-            <p className="sidebar-school">Matha School</p>
+            <p className="sidebar-school">{SCHOOL.shortName}</p>
             <p className="sidebar-role-tag">Administrator</p>
           </div>
         </div>

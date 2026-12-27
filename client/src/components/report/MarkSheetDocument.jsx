@@ -5,16 +5,17 @@
  *
  * Subjects with parts always get one labeled column per part (M, R, W, D, Total), in both directions.
  *
- * Large text (the default) spreads many subjects over two or more sheets so the marks are easy to
- * read; Name and Total repeat on each sheet. Small text uses as few sheets as stay readable
- * (one horizontal, two vertical for a big exam). Rows stretch to use the whole page.
+ * Normally every subject is on one sheet, sized to the chosen paper (A4, Legal, Letter, A3). Rows
+ * shrink or stretch so the class fits the page. "Bigger text" instead spreads many subjects over
+ * more sheets, with Name and Total repeated on each.
  */
 import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer';
 import schoolLogo from '../../assets/school-logo-report.jpg';
 import { SCHOOL, logoSrc } from '../../utils/school';
 import { partKeys } from '../../utils/subjectParts';
 
-const A4 = [595.28, 841.89];
+// Upright paper sizes in PDF points; the keys match the app's paper choices
+const SHEETS = { A4: [595.28, 841.89], LEGAL: [612, 1008], LETTER: [612, 792], A3: [841.89, 1190.55] };
 const SIDE = 30;   // about 1 cm on every side: inside what printers can print
 const MARGIN = 26;
 const LINE = '#333333';
@@ -51,7 +52,7 @@ function Cell({ w, children, size = 8, bold, head, left, style }) {
 }
 
 /** Font size that lets the longest word of a heading fit its column. */
-const headSize = (name, width, max = 7.5) => Math.max(4, Math.min(max, (width - 2) / (Math.max(...name.split(/\s+/).map((w) => w.length)) * 0.68)));
+const headSize = (name, width, max = 7.5) => Math.max(4, Math.min(max, (width - 3) / (Math.max(...name.split(/\s+/).map((w) => w.length)) * 0.74)));
 
 // Relative column widths: a part counts 1, a "total" column 1.5, a subject without parts 2
 const columns = (x, split) => (split
@@ -61,8 +62,8 @@ const weightOf = (x, split) => columns(x, split).reduce((n, c) => n + c.weight, 
 
 /** Share a class's subjects between as many sheets as large text needs (evenly, in order). */
 function sheetsFor(subjects, split, landscape, large) {
-  // Most column units one sheet holds and stays readable
-  const room = large ? (split ? (landscape ? 26 : 17) : landscape ? 12 : 9) : split ? (landscape ? 46 : 24) : Infinity;
+  if (!large) return [subjects];
+  const room = split ? (landscape ? 26 : 17) : landscape ? 12 : 9; // column units one bigger-text sheet holds
   const total = subjects.reduce((n, x) => n + weightOf(x, split), 0);
   const count = Math.max(1, Math.ceil(total / room));
   const sheets = Array.from({ length: count }, () => []);
@@ -75,8 +76,9 @@ function sheetsFor(subjects, split, landscape, large) {
   return sheets.filter((g) => g.length);
 }
 
-function ClassPage({ cls, subjects, sheet, sheetCount, exam, landscape, large, passMark, generatedOn }) {
-  const size = landscape ? [A4[1], A4[0]] : A4;
+function ClassPage({ cls, subjects, sheet, sheetCount, exam, paperSize, landscape, large, passMark, generatedOn }) {
+  const [shortSide, longSide] = SHEETS[paperSize] || SHEETS.A4;
+  const size = landscape ? [longSide, shortSide] : [shortSide, longSide];
   const width = size[0] - SIDE * 2 - 1;
   const split = cls.subjects.some((x) => x.componentMaxMarks);
 
@@ -91,14 +93,15 @@ function ClassPage({ cls, subjects, sheet, sheetCount, exam, landscape, large, p
 
   // Text as large as the columns allow (a mark like 99.5 has to fit)
   const room = split ? unit / (large ? 1.5 : 1.55) : Math.min(...subjects.map(widthOf)) / 2.4;
-  const fs = Math.min(large ? 11 : 8, room);
-  const sumFs = Math.min(large ? 11 : 7.5, fixed.total / 3);
-  const nameFs = large ? 9 : 7.5;
   // Rows share the free height of the page
   const free = size[1] - MARGIN * 2 - 14 - 126; // page less footer, school header, class line and headings
-  const least = large ? 14.5 : 13;
+  const least = large ? 14.5 : 9.2; // one sheet: rows may get tighter so the whole class fits
   const perPage = Math.min(cls.results.length || 1, Math.floor(free / least));
-  const rowH = Math.min(large ? 26 : 19, Math.floor((free / perPage) * 10) / 10);
+  const rowH = Math.min(large ? 26 : 22, Math.floor((free / perPage) * 10) / 10);
+  const tallest = rowH * 0.72; // text must also fit the row height
+  const fs = Math.min(large ? 11 : 10, room, tallest);
+  const sumFs = Math.min(large ? 11 : 9.5, fixed.total / 3, tallest);
+  const nameFs = Math.min(9, tallest);
   const failed = (mark, max) => typeof mark === 'number' && max > 0 && Math.round((mark / max) * 100) < passMark;
   const maxTotal = cls.results[0]?.totalMaxMarks ?? '';
 
@@ -163,7 +166,7 @@ function ClassPage({ cls, subjects, sheet, sheetCount, exam, landscape, large, p
         <View key={row.student.id} style={[s.row, { minHeight: rowH }]} wrap={false}>
           <Cell w={fixed.rank} size={nameFs}>{show(row.rank)}</Cell>
           <Cell w={fixed.roll} size={nameFs}>{show(row.student.rollNumber)}</Cell>
-          <Cell w={nameW} left size={Math.max(7, Math.min(nameFs, (nameW - 6) / (row.student.name.length * 0.63)))}>{row.student.name}</Cell>
+          <Cell w={nameW} left size={Math.min(nameFs, (nameW - 6) / (row.student.name.length * 0.63))}>{row.student.name}</Cell>
           {subjects.map((x) => {
             const mark = row.subjects[x.id];
             const parts = x.componentMaxMarks ? row.components?.[x.id] : null;
@@ -179,8 +182,8 @@ function ClassPage({ cls, subjects, sheet, sheetCount, exam, landscape, large, p
             });
           })}
           <Cell w={fixed.total} bold size={sumFs}>{show(row.totalMarks)}</Cell>
-          <Cell w={fixed.pct} bold size={large ? 9 : 7.5}>{row.percentage === null || row.percentage === undefined ? '–' : `${row.percentage}%`}</Cell>
-          <Cell w={fixed.grade} bold size={large ? 10 : 7.5}>{show(row.grade)}</Cell>
+          <Cell w={fixed.pct} bold size={Math.min(9, tallest)}>{row.percentage === null || row.percentage === undefined ? '–' : `${row.percentage}%`}</Cell>
+          <Cell w={fixed.grade} bold size={Math.min(10, tallest)}>{show(row.grade)}</Cell>
         </View>
       ))}
 
@@ -193,9 +196,9 @@ function ClassPage({ cls, subjects, sheet, sheetCount, exam, landscape, large, p
 }
 
 /** `classes`: finalized classes from the results page, rows already in order and carrying `rank`. */
-export default function MarkSheetDocument({ exam, classes, paper, passMark, textSize = 'large' }) {
+export default function MarkSheetDocument({ exam, classes, paper, paperSize = 'A4', passMark, sheets: layout = 'one' }) {
   const landscape = paper === 'landscape';
-  const large = textSize !== 'small';
+  const large = layout === 'large';
   const generatedOn = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   return (
     <Document title={`${exam.name} — Results`} author={SCHOOL.name}>
@@ -204,7 +207,7 @@ export default function MarkSheetDocument({ exam, classes, paper, passMark, text
         const sheets = sheetsFor(cls.subjects, split, landscape, large);
         return sheets.map((subjects, i) => (
           <ClassPage key={`${cls.classId}-${i}`} cls={cls} subjects={subjects} sheet={i + 1} sheetCount={sheets.length}
-            exam={exam} landscape={landscape} large={large} passMark={passMark} generatedOn={generatedOn} />
+            exam={exam} paperSize={paperSize} landscape={landscape} large={large} passMark={passMark} generatedOn={generatedOn} />
         ));
       })}
     </Document>

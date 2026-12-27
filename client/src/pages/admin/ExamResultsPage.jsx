@@ -57,6 +57,7 @@ export default function ExamResultsPage() {
   const [view, setView] = useState(searchParams.get('class') || '');   // class id on screen, or 'all'
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState('roll');
+  const [textSize, setTextSize] = useState(() => localStorage.getItem('resultsText') || 'large');
   const [making, setMaking] = useState(false);   // mark sheet PDF being prepared
   // Paper direction for printing: '' = pick automatically, else what the admin chose last
   const [paperChoice, setPaperChoice] = useState(() => localStorage.getItem('resultsPaper') || '');
@@ -230,7 +231,7 @@ export default function ExamResultsPage() {
         const { rankOf } = classStats(c, passMark);
         return { ...c, results: ordered(c.results).map(r => ({ ...r, rank: rankOf.get(r.student.id) })) };
       });
-      await action({ exam, classes, paper, passMark });
+      await action({ exam, classes, paper, passMark, textSize });
     } catch (e) { window.alert(`Could not make the mark sheet: ${e.message}`); }
     finally { setMaking(false); }
   };
@@ -344,6 +345,13 @@ export default function ExamResultsPage() {
             <select className="form-input" value={paper} onChange={e => choosePaper(e.target.value)} aria-label="Print page direction">
               <option value="portrait">Vertical (portrait)</option>
               <option value="landscape">Horizontal (landscape)</option>
+            </select>
+          </label>
+          <label className="er-sort">Text
+            <select className="form-input" value={textSize} aria-label="Print text size"
+              onChange={e => { setTextSize(e.target.value); localStorage.setItem('resultsText', e.target.value); }}>
+              <option value="large">Large (easy to read)</option>
+              <option value="small">Small (fewer sheets)</option>
             </select>
           </label>
           <button className="btn btn-ghost" disabled={making || !finalized.length} onClick={() => makeSheet(printMarkSheet)}
